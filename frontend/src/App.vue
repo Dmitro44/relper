@@ -40,6 +40,10 @@ function showSuggestionOnMap(item: Suggestion): void {
   go('map')
 }
 
+function clearMapPreview(): void {
+  mapPreview.value = null
+}
+
 function openAdminTab(tab: 'profile' | 'suggestions' | 'audit'): void {
   if (tab === 'profile') {
     go('profile')
@@ -156,5 +160,6 @@ watch(
     @login="go('login')"
     @profile="go('profile')"
     @logout="signOut"
+    @close-preview="clearMapPreview"
   />
 </template>

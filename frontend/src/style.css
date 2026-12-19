@@ -214,6 +214,76 @@ h3 {
   box-shadow: var(--shadow);
 }
 
+.map-preview-panel {
+  position: absolute;
+  z-index: 26;
+  top: var(--sidebar-gap);
+  left: 50%;
+  width: min(560px, calc(100% - 32px));
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.map-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 0.84rem;
+}
+
+.map-preview-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.map-preview-label strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-preview-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: #c2410c;
+}
+
+.map-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  font-size: 0.8rem;
+}
+
+.map-preview-details {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 0.82rem;
+}
+
+.map-preview-details p {
+  margin: 0;
+}
+
+.map-preview-details .description {
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .suggestion-point {
   display: flex;
   align-items: center;
@@ -853,12 +923,22 @@ textarea::placeholder {
   position: relative;
   width: 20px;
   height: 20px;
+  padding: 0;
   border: 3px solid #fff;
   border-radius: 50% 50% 50% 0;
   background: #c2410c;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-  cursor: default;
+  cursor: pointer;
   transform: rotate(-45deg);
+}
+
+.suggestion-pin:hover {
+  filter: brightness(0.9);
+}
+
+.suggestion-pin:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .suggestion-pin::after {

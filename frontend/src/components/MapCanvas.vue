@@ -18,6 +18,7 @@ const emit = defineEmits<{
   select: [id: string]
   'map-click': [point: { lat: number; lng: number }]
   anchor: [point: { x: number; y: number } | null]
+  'preview-click': []
 }>()
 
 const container = ref<HTMLDivElement | null>(null)
@@ -90,17 +91,26 @@ function focusSelected(): void {
 }
 
 function renderPreview(): void {
+  const hadPreview = previewMarker !== null
   previewMarker?.remove()
   previewMarker = null
 
   if (!map || !props.preview) {
+    if (hadPreview) {
+      map?.flyTo({ center: [props.center.lng, props.center.lat], zoom: 11 })
+    }
     return
   }
 
-  const element = document.createElement('div')
+  const element = document.createElement('button')
+  element.type = 'button'
   element.className = 'suggestion-pin'
   element.title = props.preview.name
   element.setAttribute('aria-label', `Предложенное место: ${props.preview.name}`)
+  element.addEventListener('click', (event) => {
+    event.stopPropagation()
+    emit('preview-click')
+  })
 
   previewMarker = new maplibregl.Marker({ element, anchor: 'bottom' })
     .setLngLat([props.preview.lng, props.preview.lat])

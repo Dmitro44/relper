@@ -15,6 +15,7 @@ const emit = defineEmits<{
   login: []
   logout: []
   profile: []
+  'close-preview': []
 }>()
 
 const props = defineProps<{
@@ -39,11 +40,17 @@ const tipComposerOpen = ref(false)
 const suggestionOpen = ref(false)
 const suggestionPicking = ref(false)
 const suggestionPoint = ref<{ lat: number; lng: number } | null>(null)
+const previewDetailsOpen = ref(false)
 const loadingLocations = ref(false)
 const loadingPlaces = ref(false)
 const error = ref('')
 
 const categories = placeCategories
+const previewStatusLabels: Record<string, string> = {
+  pending: 'На проверке',
+  approved: 'Одобрено',
+  rejected: 'Отклонено',
+}
 const selectedLocation = computed(
   () => locations.value.find((item) => item.id === selectedLocationId.value) ?? null,
 )
@@ -95,6 +102,18 @@ function resetSelection(): void {
 
 function closePlace(): void {
   resetSelection()
+}
+
+function togglePreviewDetails(): void {
+  previewDetailsOpen.value = !previewDetailsOpen.value
+}
+
+function exitPreview(): void {
+  category.value = ''
+  search.value = ''
+  sort.value = 'wilson'
+  previewDetailsOpen.value = false
+  emit('close-preview')
 }
 
 function setAnchor(point: { x: number; y: number } | null): void {
@@ -376,6 +395,7 @@ async function retry(): Promise<void> {
 watch(
   () => props.preview,
   (value) => {
+    previewDetailsOpen.value = false
     if (!value) {
       return
     }
@@ -418,7 +438,43 @@ onMounted(loadLocations)
       @select="selectPlace"
       @anchor="setAnchor"
       @map-click="handleMapClick"
+      @preview-click="togglePreviewDetails"
     />
+
+    <div
+      v-if="props.preview"
+      class="map-preview-panel"
+      role="region"
+      aria-label="Просмотр предложенного места"
+    >
+      <div class="map-preview-bar">
+        <span class="map-preview-label">
+          <span class="map-preview-dot" aria-hidden="true"></span>
+          <span>Предложенное место: <strong>{{ props.preview.name }}</strong></span>
+        </span>
+        <div class="map-preview-actions">
+          <button
+            type="button"
+            class="link"
+            :aria-expanded="previewDetailsOpen"
+            @click="togglePreviewDetails"
+          >
+            {{ previewDetailsOpen ? 'Скрыть' : 'Подробнее' }}
+          </button>
+          <button type="button" class="link" @click="exitPreview">Показать все места</button>
+        </div>
+      </div>
+      <div v-if="previewDetailsOpen" class="map-preview-details">
+        <p class="eyebrow">{{ label(placeCategoryLabels, props.preview.category) }}</p>
+        <p v-if="props.preview.address" class="muted">{{ props.preview.address }}</p>
+        <p v-if="props.preview.description" class="description">{{ props.preview.description }}</p>
+        <p class="muted">
+          {{ previewStatusLabels[props.preview.status] ?? props.preview.status }} ·
+          {{ props.preview.coordinates.lat.toFixed(5) }},
+          {{ props.preview.coordinates.lng.toFixed(5) }}
+        </p>
+      </div>
+    </div>
 
     <button
       type="button"
