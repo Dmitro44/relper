@@ -13,7 +13,6 @@ import ThemeToggle from './ThemeToggle.vue'
 
 const emit = defineEmits<{
   login: []
-  logout: []
   profile: []
   'close-preview': []
 }>()
@@ -498,6 +497,9 @@ onMounted(loadLocations)
             <span>Карта переезда</span>
           </div>
         </div>
+        <div class="sidebar-actions">
+          <ThemeToggle />
+        </div>
       </div>
 
       <label class="field sidebar-search">
@@ -543,9 +545,6 @@ onMounted(loadLocations)
 
       <div class="sidebar-meta">
         <span>{{ filteredPlaces.length }} мест</span>
-        <span v-if="selectedLocation" class="muted">
-          {{ selectedLocation.city }}, {{ selectedLocation.country }}
-        </span>
       </div>
 
       <button type="button" class="btn ghost small sidebar-suggest" @click="openSuggestion">
@@ -577,18 +576,6 @@ onMounted(loadLocations)
           </button>
         </li>
       </ul>
-
-      <div class="sidebar-foot">
-        <span class="muted">{{ selectedLocation?.city ?? 'Минск' }}</span>
-        <div class="sidebar-session">
-          <template v-if="auth.user">
-            <span class="session-name">{{ auth.user.nickname }}</span>
-            <button type="button" class="link" @click="emit('logout')">Выйти</button>
-          </template>
-          <button v-else type="button" class="link" @click="emit('login')">Войти</button>
-          <ThemeToggle />
-        </div>
-      </div>
     </aside>
 
     <div v-if="suggestionPicking" class="banner map-pick-hint" role="status">

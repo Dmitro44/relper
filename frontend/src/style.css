@@ -337,27 +337,6 @@ h3 {
   flex: none;
 }
 
-.sidebar-session {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-
-.sidebar-session .btn {
-  min-height: 36px;
-  padding: 0 10px;
-}
-
-.session-name {
-  max-width: 82px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-  font-size: 0.82rem;
-}
-
 .sidebar-search {
   gap: 4px;
 }
@@ -396,18 +375,6 @@ h3 {
   margin: 0 -4px;
   padding: 4px;
   overflow: auto;
-}
-
-.sidebar-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.82rem;
 }
 
 .map-error {
@@ -1274,7 +1241,7 @@ textarea::placeholder {
   height: 44px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 50%;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow);

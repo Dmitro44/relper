@@ -134,6 +134,7 @@ watch(
     @back="go('map')"
     @audit="go('audit')"
     @suggestions="go('suggestions')"
+    @logout="signOut"
   />
 
   <section v-else-if="view === 'suggestions' && isAdmin()" class="audit-page">
@@ -159,7 +160,6 @@ watch(
     :preview="mapPreview"
     @login="go('login')"
     @profile="go('profile')"
-    @logout="signOut"
     @close-preview="clearMapPreview"
   />
 </template>

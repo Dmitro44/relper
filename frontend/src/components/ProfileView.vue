@@ -12,6 +12,7 @@ const emit = defineEmits<{
   back: []
   audit: []
   suggestions: []
+  logout: []
 }>()
 
 const nickname = ref(auth.user?.nickname ?? '')
@@ -126,6 +127,9 @@ async function save(): Promise<void> {
             {{ busy ? 'Сохранение…' : 'Сохранить' }}
           </button>
           <button class="btn ghost" type="button" @click="emit('back')">Отмена</button>
+          <button type="button" class="btn ghost" @click="emit('logout')">
+            Выйти
+          </button>
         </div>
 
         <p v-if="error" class="form-error" role="alert">{{ error }}</p>
