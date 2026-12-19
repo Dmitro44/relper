@@ -116,6 +116,8 @@ async function loadLocations(): Promise<void> {
   locations.value = data
   if (data.length && !data.some((item) => item.id === selectedLocationId.value)) {
     selectedLocationId.value = data[0].id
+  } else if (selectedLocationId.value) {
+    await loadPlaces()
   }
 }
 
