@@ -1277,7 +1277,8 @@ textarea::placeholder {
 
 .profile-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   width: 100%;
   border-bottom: 1px solid var(--line);
 }
@@ -1413,13 +1414,6 @@ textarea::placeholder {
 .badge.status-rejected {
   background: var(--danger-bg);
   color: var(--danger);
-}
-
-.profile-suggestions {
-  display: grid;
-  gap: 12px;
-  width: min(620px, 100%);
-  padding: 20px;
 }
 
 .suggestion-mini {

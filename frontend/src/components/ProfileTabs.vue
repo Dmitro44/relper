@@ -1,5 +1,8 @@
 <script setup lang="ts">
-defineProps<{
+import { computed } from 'vue'
+import { isAdmin } from '../auth'
+
+const props = defineProps<{
   active: 'profile' | 'suggestions' | 'audit'
 }>()
 
@@ -7,11 +10,11 @@ const emit = defineEmits<{
   select: [tab: 'profile' | 'suggestions' | 'audit']
 }>()
 
-const tabs = [
-  { id: 'profile', label: 'Профиль' },
-  { id: 'suggestions', label: 'Заявки' },
-  { id: 'audit', label: 'Аудит' },
-] as const
+const tabs = computed(() => [
+  { id: 'profile' as const, label: 'Профиль' },
+  { id: 'suggestions' as const, label: 'Заявки' },
+  ...(isAdmin() ? [{ id: 'audit' as const, label: 'Аудит' }] : []),
+])
 </script>
 
 <template>

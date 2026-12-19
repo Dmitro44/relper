@@ -4,6 +4,7 @@ import { auth, isAdmin, loadMe, logout } from './auth'
 import AuditView from './components/AuditView.vue'
 import LoginView from './components/LoginView.vue'
 import MapView from './components/MapView.vue'
+import MySuggestionsView from './components/MySuggestionsView.vue'
 import ProfileView from './components/ProfileView.vue'
 import ProfileTabs from './components/ProfileTabs.vue'
 import SuggestionsView from './components/SuggestionsView.vue'
@@ -98,8 +99,8 @@ watch(
     if (view.value === 'audit' && auth.ready && !isAdmin()) {
       go('map')
     }
-    if (view.value === 'suggestions' && auth.ready && !isAdmin()) {
-      go('map')
+    if (view.value === 'suggestions' && auth.ready && !auth.user) {
+      go('login')
     }
     if (view.value === 'profile' && auth.ready && !auth.user) {
       go('login')
@@ -137,7 +138,7 @@ watch(
     @logout="signOut"
   />
 
-  <section v-else-if="view === 'suggestions' && isAdmin()" class="audit-page">
+  <section v-else-if="view === 'suggestions' && auth.user" class="audit-page">
     <header class="page-bar">
       <button type="button" class="brand brand-button" @click="go('map')">
         <span class="brand-mark" aria-hidden="true">R</span>
@@ -152,7 +153,8 @@ watch(
       </div>
     </header>
     <ProfileTabs active="suggestions" @select="openAdminTab" />
-    <SuggestionsView @show="showSuggestionOnMap" />
+    <SuggestionsView v-if="isAdmin()" @show="showSuggestionOnMap" />
+    <MySuggestionsView v-else />
   </section>
 
   <MapView

@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import { errorMessage } from '../api/error'
 import { formatDate, label, placeCategoryLabels } from '../labels'
 import type { Suggestion, SuggestionStatus } from '../types'
+import MySuggestionsView from './MySuggestionsView.vue'
 
 const statuses: SuggestionStatus[] = ['pending', 'approved', 'rejected']
 const emit = defineEmits<{
@@ -102,6 +103,7 @@ onMounted(load)
 
 <template>
   <section class="audit-view suggestions-view">
+    <MySuggestionsView />
     <header class="audit-head">
       <div>
         <h2>Предложенные места</h2>
