@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-var Categories = []string{"food", "transport", "healthcare", "services", "hobby", "shopping"}
+var Categories = []string{"food", "transport", "healthcare", "services", "hobby", "shopping", "printing", "other"}
 
 func IsValidCategory(value string) bool {
 	return slices.Contains(Categories, value)

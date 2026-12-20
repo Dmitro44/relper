@@ -1,4 +1,4 @@
-export const placeCategories = ['food', 'transport', 'healthcare', 'services', 'hobby', 'shopping']
+export const placeCategories = ['food', 'transport', 'healthcare', 'services', 'hobby', 'shopping', 'printing', 'other']
 
 export const placeCategoryLabels: Record<string, string> = {
   food: 'Еда',
@@ -7,6 +7,8 @@ export const placeCategoryLabels: Record<string, string> = {
   services: 'Сервисы',
   hobby: 'Хобби',
   shopping: 'Покупки',
+  printing: 'Типография',
+  other: 'Другое',
 }
 
 export const tipCategories = ['documents', 'banking', 'housing', 'integration', 'daily_life']
