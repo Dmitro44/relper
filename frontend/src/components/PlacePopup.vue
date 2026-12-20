@@ -207,7 +207,7 @@ function onTagInputKeydown(event: KeyboardEvent): void {
     event.preventDefault()
     moveTagActive(-1)
   } else if (event.key === 'Enter') {
-    const active = filteredAvailableTags.value[tagActiveIndex.value]
+    const active = filteredAvailableTags.value[tagActiveIndex.value] ?? filteredAvailableTags.value[0]
     if (active) {
       event.preventDefault()
       void addExistingTag(active)
