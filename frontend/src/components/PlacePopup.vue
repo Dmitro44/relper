@@ -52,8 +52,6 @@ const tagQuery = ref('')
 const tagActiveIndex = ref(-1)
 const tagInput = ref<HTMLInputElement | null>(null)
 const tagPanel = ref<HTMLElement | null>(null)
-const newTagMode = ref(false)
-const newTagName = ref('')
 
 const placeTags = computed(() => props.place.tags ?? [])
 const availableTags = computed(() =>
@@ -66,7 +64,14 @@ const filteredAvailableTags = computed(() => {
   }
   return availableTags.value.filter((item) => item.name.toLocaleLowerCase('ru').includes(query))
 })
-const tagListVisible = computed(() => availableTags.value.length > 0 && !newTagMode.value)
+const tagListVisible = computed(() => availableTags.value.length > 0)
+const tagQueryName = computed(() =>
+  tagQuery.value
+    .trim()
+    .replace(/^#+/, '')
+    .trim()
+    .toLocaleLowerCase('ru'),
+)
 
 const filledStars = computed(() => {
   if (hoveredStar.value) {
@@ -80,10 +85,8 @@ watch(
   () => {
     activeTab.value = 'main'
     tagFormOpen.value = false
-    newTagMode.value = false
     tagQuery.value = ''
     tagActiveIndex.value = -1
-    newTagName.value = ''
     tagError.value = ''
   },
 )
@@ -166,20 +169,10 @@ function toggleTagForm(): void {
   tagQuery.value = ''
   tagActiveIndex.value = -1
   if (tagFormOpen.value) {
-    newTagMode.value = false
     void nextTick(() => {
       tagPanel.value?.scrollIntoView({ block: 'nearest' })
       tagInput.value?.focus({ preventScroll: true })
     })
-  }
-}
-
-function toggleNewTagMode(): void {
-  newTagMode.value = !newTagMode.value
-  tagError.value = ''
-  tagActiveIndex.value = -1
-  if (!newTagMode.value) {
-    void nextTick(() => tagInput.value?.focus())
   }
 }
 
@@ -240,8 +233,8 @@ async function addExistingTag(item: Tag): Promise<void> {
   }
 }
 
-async function createAndAddTag(): Promise<void> {
-  const name = newTagName.value.trim().replace(/^#+/, '').trim()
+async function createAndAddTagByName(rawName: string): Promise<void> {
+  const name = rawName.trim().replace(/^#+/, '').trim()
   if (!name) {
     tagError.value = 'Введите название тега'
     return
@@ -259,8 +252,6 @@ async function createAndAddTag(): Promise<void> {
   try {
     const created = await props.createTagAction({ name })
     await props.addTagAction(created.id)
-    newTagName.value = ''
-    newTagMode.value = false
     tagQuery.value = ''
     tagActiveIndex.value = -1
     tagFormOpen.value = false
@@ -430,7 +421,7 @@ async function toggleCommentLike(comment: Comment): Promise<void> {
             </span>
           </div>
           <div v-if="authed && tagFormOpen" id="tag-add-panel" ref="tagPanel" class="tag-add">
-            <div v-if="!newTagMode" class="tag-search">
+            <div class="tag-search">
               <label class="field">
                 <span>Найти тег</span>
                 <input
@@ -460,8 +451,17 @@ async function toggleCommentLike(comment: Comment): Promise<void> {
                 role="listbox"
                 aria-label="Существующие теги"
               >
-                <li v-if="!filteredAvailableTags.length" class="tag-options-empty muted">
-                  Ничего не найдено
+                <li v-if="!filteredAvailableTags.length" class="tag-options-empty">
+                  <span class="muted">Ничего не найдено</span>
+                  <button
+                    v-if="tagQueryName"
+                    type="button"
+                    class="btn tag-btn tag-create-option"
+                    :disabled="tagBusy"
+                    @click="createAndAddTagByName(tagQuery)"
+                  >
+                    Добавить тег «{{ tagQueryName }}»
+                  </button>
                 </li>
                 <template v-else>
                   <li v-for="(item, index) in filteredAvailableTags" :key="item.id">
@@ -482,24 +482,6 @@ async function toggleCommentLike(comment: Comment): Promise<void> {
                 </template>
               </ul>
             </div>
-            <button type="button" class="btn tag-btn tag-mode-toggle" @click="toggleNewTagMode">
-              {{ newTagMode ? 'Выбрать существующий' : 'Создать новый тег' }}
-            </button>
-            <form v-if="newTagMode" class="tag-create" @submit.prevent="createAndAddTag">
-              <label class="field">
-                <span>Название</span>
-                <input
-                  v-model="newTagName"
-                  maxlength="60"
-                  placeholder="кофе"
-                  :disabled="tagBusy"
-                />
-                <small class="muted">Регистр не важен — сохранится в нижнем регистре</small>
-              </label>
-              <button type="submit" class="btn primary small" :disabled="tagBusy">
-                {{ tagBusy ? 'Сохранение…' : 'Создать и добавить' }}
-              </button>
-            </form>
           </div>
           <p v-if="tagError" class="form-error" role="alert">{{ tagError }}</p>
         </div>

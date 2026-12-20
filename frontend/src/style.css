@@ -663,13 +663,15 @@ h3 {
 }
 
 .tag-options-empty {
+  display: grid;
+  gap: 6px;
   padding: 6px 8px;
   font-size: 0.8rem;
 }
 
-.tag-create {
-  display: grid;
-  gap: 8px;
+.tag-create-option {
+  justify-self: start;
+  max-width: 100%;
 }
 
 .login-hint {
@@ -845,9 +847,6 @@ textarea::placeholder {
   border-color: var(--accent);
 }
 
-.tag-mode-toggle {
-  justify-self: start;
-}
 
 .btn:disabled {
   cursor: not-allowed;
