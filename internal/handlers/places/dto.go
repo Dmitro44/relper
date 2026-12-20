@@ -67,7 +67,6 @@ type RemovePlaceTagRequest struct {
 type PlaceTagItem struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
-	Slug string    `json:"slug"`
 }
 
 type PlaceTagsResponse struct {
@@ -129,7 +128,6 @@ func toTagItems(items []tag.Tag) []PlaceTagItem {
 		out = append(out, PlaceTagItem{
 			ID:   item.ID,
 			Name: item.Name,
-			Slug: item.Slug,
 		})
 	}
 

@@ -361,7 +361,7 @@ async function removePlaceTag(tagId: string): Promise<void> {
   )
 }
 
-async function createTag(input: { name: string; slug: string }): Promise<Tag> {
+async function createTag(input: { name: string }): Promise<Tag> {
   const { data, error: requestError } = await api.POST('/tags', { body: input })
   if (requestError || !data) {
     throw new Error(errorMessage(requestError))

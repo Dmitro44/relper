@@ -20,10 +20,8 @@ type Repository interface {
 
 type CreateInput struct {
 	Name string
-	Slug string
 }
 
 type UpdateInput struct {
 	Name *string
-	Slug *string
 }

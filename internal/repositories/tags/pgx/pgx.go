@@ -28,7 +28,7 @@ func NewTagsRepo(pool *pgxpool.Pool) *Pgx {
 
 func (p *Pgx) GetByID(ctx context.Context, id uuid.UUID) (*tag.Tag, error) {
 	query := `
-select id, name, slug, created_at
+select id, name, created_at
 from tags
 where id = $1
 `
@@ -51,7 +51,7 @@ where id = $1
 
 func (p *Pgx) List(ctx context.Context) ([]tag.Tag, error) {
 	query := `
-select id, name, slug, created_at
+select id, name, created_at
 from tags
 order by name, id
 `
@@ -71,15 +71,14 @@ order by name, id
 
 func (p *Pgx) Create(ctx context.Context, input tags.CreateInput) (*tag.Tag, error) {
 	query := `
-insert into tags(name, slug)
-values ($1, $2)
-returning id, name, slug, created_at;
+insert into tags(name)
+values ($1)
+returning id, name, created_at;
 `
 
 	rows, err := p.pool.Query(
 		ctx, query,
 		input.Name,
-		input.Slug,
 	)
 	if err != nil {
 		return nil, err
@@ -99,11 +98,8 @@ func (p *Pgx) Update(ctx context.Context, id uuid.UUID, input tags.UpdateInput) 
 	if input.Name != nil {
 		updateBuilder = updateBuilder.Set("name", input.Name)
 	}
-	if input.Slug != nil {
-		updateBuilder = updateBuilder.Set("slug", input.Slug)
-	}
 
-	updateBuilder = updateBuilder.Suffix(`returning id, name, slug, created_at;`)
+	updateBuilder = updateBuilder.Suffix(`returning id, name, created_at;`)
 
 	query, args, err := updateBuilder.ToSql()
 	if err != nil {
@@ -172,7 +168,7 @@ func (p *Pgx) ListByPlaces(ctx context.Context, placeIDs []uuid.UUID) (map[uuid.
 	}
 
 	query := `
-select distinct pt.place_id, t.id, t.name, t.slug, t.created_at
+select distinct pt.place_id, t.id, t.name, t.created_at
 from places_tags pt
 join tags t on t.id = pt.tag_id
 where pt.place_id = any($1)
@@ -190,7 +186,7 @@ order by pt.place_id, t.name, t.id
 			placeID uuid.UUID
 			t       tag.Tag
 		)
-		if err := rows.Scan(&placeID, &t.ID, &t.Name, &t.Slug, &t.CreatedAt); err != nil {
+		if err := rows.Scan(&placeID, &t.ID, &t.Name, &t.CreatedAt); err != nil {
 			return nil, err
 		}
 		result[placeID] = append(result[placeID], t)

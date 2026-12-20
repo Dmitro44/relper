@@ -38,7 +38,7 @@ func (f *fakeRepo) GetByID(ctx context.Context, id uuid.UUID) (*tag.Tag, error) 
 	if f.getByID != nil {
 		return f.getByID, nil
 	}
-	return &tag.Tag{ID: id, Name: "tag", Slug: "tag"}, nil
+	return &tag.Tag{ID: id, Name: "tag"}, nil
 }
 
 func (f *fakeRepo) List(ctx context.Context) ([]tag.Tag, error) {
@@ -51,7 +51,7 @@ func (f *fakeRepo) Create(ctx context.Context, input tagsrepo.CreateInput) (*tag
 	if f.createErr != nil {
 		return nil, f.createErr
 	}
-	return &tag.Tag{ID: uuid.New(), Name: input.Name, Slug: input.Slug}, nil
+	return &tag.Tag{ID: uuid.New(), Name: input.Name}, nil
 }
 
 func (f *fakeRepo) Update(ctx context.Context, id uuid.UUID, input tagsrepo.UpdateInput) (*tag.Tag, error) {
@@ -60,7 +60,7 @@ func (f *fakeRepo) Update(ctx context.Context, id uuid.UUID, input tagsrepo.Upda
 	if f.updateErr != nil {
 		return nil, f.updateErr
 	}
-	return &tag.Tag{ID: id, Name: "updated", Slug: "updated"}, nil
+	return &tag.Tag{ID: id, Name: "updated"}, nil
 }
 
 func (f *fakeRepo) Delete(ctx context.Context, id uuid.UUID) error {
@@ -95,8 +95,8 @@ func assertErrorCode(t *testing.T, err error, want apperr.ErrorCode) {
 func TestList(t *testing.T) {
 	t.Run("returns tags", func(t *testing.T) {
 		want := []tag.Tag{
-			{ID: uuid.New(), Name: "Кофе", Slug: "coffee"},
-			{ID: uuid.New(), Name: "Парк", Slug: "park"},
+			{ID: uuid.New(), Name: "Кофе"},
+			{ID: uuid.New(), Name: "Парк"},
 		}
 		repo := &fakeRepo{list: want}
 		svc := NewTagService(repo)
@@ -108,7 +108,7 @@ func TestList(t *testing.T) {
 		if repo.listCall != 1 {
 			t.Fatalf("expected 1 list call, got %d", repo.listCall)
 		}
-		if len(got) != len(want) || got[0].ID != want[0].ID || got[1].Slug != "park" {
+		if len(got) != len(want) || got[0].ID != want[0].ID || got[1].Name != "Парк" {
 			t.Fatalf("unexpected tags: %+v", got)
 		}
 	})
@@ -123,27 +123,79 @@ func TestList(t *testing.T) {
 }
 
 func TestCreate(t *testing.T) {
-	t.Run("creates tag", func(t *testing.T) {
+	t.Run("normalizes and creates tag", func(t *testing.T) {
 		repo := &fakeRepo{}
 		svc := NewTagService(repo)
 
-		got, err := svc.Create(context.Background(), CreateInput{Name: "Кофе", Slug: "coffee"})
+		got, err := svc.Create(context.Background(), CreateInput{Name: " #Кофе "})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if repo.createInput.Name != "Кофе" || repo.createInput.Slug != "coffee" {
+		if repo.createInput.Name != "кофе" {
 			t.Fatalf("unexpected create input: %+v", repo.createInput)
 		}
-		if got == nil || got.Name != "Кофе" || got.Slug != "coffee" {
+		if got == nil || got.Name != "кофе" {
 			t.Fatalf("unexpected tag: %+v", got)
 		}
 	})
 
-	t.Run("duplicate name or slug returns conflict", func(t *testing.T) {
+	t.Run("normalization cases", func(t *testing.T) {
+		cases := []struct {
+			name  string
+			input string
+			want  string
+		}{
+			{name: "strips spaces and hashes", input: "#Кофе ", want: "кофе"},
+			{name: "strips leading space and hash", input: " #tea", want: "tea"},
+			{name: "strips multiple hashes", input: "##Coffee-2", want: "coffee-2"},
+			{name: "keeps underscore", input: " ТЕГ_1 ", want: "тег_1"},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				repo := &fakeRepo{}
+				svc := NewTagService(repo)
+
+				got, err := svc.Create(context.Background(), CreateInput{Name: tc.input})
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if repo.createInput.Name != tc.want || got.Name != tc.want {
+					t.Fatalf("expected %q, got input=%q tag=%q", tc.want, repo.createInput.Name, got.Name)
+				}
+			})
+		}
+	})
+
+	t.Run("rejects empty and invalid names", func(t *testing.T) {
+		cases := []struct {
+			name  string
+			input string
+		}{
+			{name: "empty", input: ""},
+			{name: "spaces", input: "   "},
+			{name: "hash only", input: "#"},
+			{name: "hashes only", input: " ### "},
+			{name: "two words", input: "два слова"},
+			{name: "invalid char", input: "кофе!"},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				svc := NewTagService(&fakeRepo{})
+
+				_, err := svc.Create(context.Background(), CreateInput{Name: tc.input})
+
+				assertErrorCode(t, err, apperr.ErrorCodeBadRequest)
+			})
+		}
+	})
+
+	t.Run("duplicate name returns conflict", func(t *testing.T) {
 		repo := &fakeRepo{createErr: &pgconn.PgError{Code: "23505"}}
 		svc := NewTagService(repo)
 
-		_, err := svc.Create(context.Background(), CreateInput{Name: "Кофе", Slug: "coffee"})
+		_, err := svc.Create(context.Background(), CreateInput{Name: "Кофе"})
 
 		assertErrorCode(t, err, apperr.ErrorCodeConflict)
 	})
@@ -152,14 +204,35 @@ func TestCreate(t *testing.T) {
 		repo := &fakeRepo{createErr: errors.New("boom")}
 		svc := NewTagService(repo)
 
-		_, err := svc.Create(context.Background(), CreateInput{Name: "Кофе", Slug: "coffee"})
+		_, err := svc.Create(context.Background(), CreateInput{Name: "Кофе"})
 
 		assertErrorCode(t, err, apperr.ErrorCodeInternal)
 	})
 }
 
 func TestUpdate(t *testing.T) {
-	t.Run("duplicate name or slug returns conflict", func(t *testing.T) {
+	t.Run("normalizes name", func(t *testing.T) {
+		repo := &fakeRepo{}
+		svc := NewTagService(repo)
+
+		_, err := svc.Update(context.Background(), uuid.New(), UpdateInput{Name: new(" #Kiwi ")})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if repo.updateInput.Name == nil || *repo.updateInput.Name != "kiwi" {
+			t.Fatalf("unexpected update input: %+v", repo.updateInput)
+		}
+	})
+
+	t.Run("rejects invalid name", func(t *testing.T) {
+		svc := NewTagService(&fakeRepo{})
+
+		_, err := svc.Update(context.Background(), uuid.New(), UpdateInput{Name: new("два слова")})
+
+		assertErrorCode(t, err, apperr.ErrorCodeBadRequest)
+	})
+
+	t.Run("duplicate name returns conflict", func(t *testing.T) {
 		repo := &fakeRepo{updateErr: &pgconn.PgError{Code: "23505"}}
 		svc := NewTagService(repo)
 

@@ -366,7 +366,7 @@ func TestGetByIDWithRating(t *testing.T) {
 
 func TestPlaceResponsesIncludeTags(t *testing.T) {
 	locationID := uuid.New()
-	tagA := tag.Tag{ID: uuid.New(), Name: "Кофе", Slug: "coffee"}
+	tagA := tag.Tag{ID: uuid.New(), Name: "Кофе"}
 
 	t.Run("list by location fetches tags once for all places", func(t *testing.T) {
 		firstID, secondID := uuid.New(), uuid.New()
@@ -448,7 +448,7 @@ func TestPlaceResponsesIncludeTags(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if len(item.Tags) != 1 || item.Tags[0].Slug != "coffee" {
+		if len(item.Tags) != 1 || item.Tags[0].Name != "Кофе" {
 			t.Fatalf("unexpected tags: %+v", item.Tags)
 		}
 	})
@@ -505,7 +505,7 @@ func TestAddTag(t *testing.T) {
 	})
 
 	t.Run("adds tag for current user and returns place tags", func(t *testing.T) {
-		tagA := tag.Tag{ID: tagID, Name: "Кофе", Slug: "coffee"}
+		tagA := tag.Tag{ID: tagID, Name: "Кофе"}
 		tags := &fakeTagRepository{tagsByPlace: map[uuid.UUID][]tag.Tag{placeID: {tagA}}}
 		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{}, tags)
 

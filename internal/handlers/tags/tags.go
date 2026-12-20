@@ -87,7 +87,6 @@ func (h *TagHandler) HandleGetByID(ctx context.Context, in *GetTagRequest) (*Tag
 func (h *TagHandler) HandleCreate(ctx context.Context, in *CreateTagRequest) (*TagResponse, error) {
 	t, err := h.svc.Create(ctx, tagsvc.CreateInput{
 		Name: in.Body.Name,
-		Slug: in.Body.Slug,
 	})
 	if err != nil {
 		return nil, httperr.Map(err)
@@ -99,7 +98,6 @@ func (h *TagHandler) HandleCreate(ctx context.Context, in *CreateTagRequest) (*T
 func (h *TagHandler) HandleUpdate(ctx context.Context, in *UpdateTagRequest) (*TagResponse, error) {
 	t, err := h.svc.Update(ctx, in.ID, tagsvc.UpdateInput{
 		Name: in.Body.Name,
-		Slug: in.Body.Slug,
 	})
 	if err != nil {
 		return nil, httperr.Map(err)

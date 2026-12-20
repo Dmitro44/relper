@@ -792,7 +792,6 @@ export interface components {
              */
             readonly $schema?: string;
             name: string;
-            slug: string;
         };
         CreateTaskRequestBody: {
             /**
@@ -948,7 +947,6 @@ export interface components {
         PlaceTagItem: {
             id: string;
             name: string;
-            slug: string;
         };
         PlaceTagsResponseBody: {
             /**
@@ -1086,7 +1084,6 @@ export interface components {
             created_at: string;
             id: string;
             name: string;
-            slug: string;
         };
         TaskItem: {
             /**
@@ -1165,7 +1162,6 @@ export interface components {
              */
             readonly $schema?: string;
             name?: string;
-            slug?: string;
         };
         UpdateTaskRequestBody: {
             /**

@@ -9,16 +9,14 @@ import (
 
 type CreateTagRequest struct {
 	Body struct {
-		Name string `json:"name" minLength:"1"`
-		Slug string `json:"slug" pattern:"^[a-z0-9-]+$"`
+		Name string `json:"name"`
 	}
 }
 
 type UpdateTagRequest struct {
 	ID   uuid.UUID `path:"id"`
 	Body struct {
-		Name *string `json:"name,omitempty" minLength:"1"`
-		Slug *string `json:"slug,omitempty" pattern:"^[a-z0-9-]+$"`
+		Name *string `json:"name,omitempty"`
 	}
 }
 
@@ -35,7 +33,6 @@ type DeleteTagRequest struct {
 type TagItem struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
-	Slug      string    `json:"slug"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -51,7 +48,6 @@ func toTagItem(t tag.Tag) TagItem {
 	return TagItem{
 		ID:        t.ID,
 		Name:      t.Name,
-		Slug:      t.Slug,
 		CreatedAt: t.CreatedAt,
 	}
 }

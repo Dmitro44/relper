@@ -24,7 +24,7 @@ const props = defineProps<{
   allTags: Tag[]
   addTagAction: (tagId: string) => Promise<void>
   removeTagAction: (tagId: string) => Promise<void>
-  createTagAction: (input: { name: string; slug: string }) => Promise<Tag>
+  createTagAction: (input: { name: string }) => Promise<Tag>
 }>()
 
 type Tab = 'main' | 'tips' | 'reviews'
@@ -51,7 +51,6 @@ const tagFormOpen = ref(false)
 const selectedTagId = ref('')
 const newTagMode = ref(false)
 const newTagName = ref('')
-const newTagSlug = ref('')
 
 const placeTags = computed(() => props.place.tags ?? [])
 const availableTags = computed(() =>
@@ -73,7 +72,6 @@ watch(
     newTagMode.value = false
     selectedTagId.value = ''
     newTagName.value = ''
-    newTagSlug.value = ''
     tagError.value = ''
   },
 )
@@ -173,18 +171,13 @@ async function addSelectedTag(): Promise<void> {
 }
 
 async function createAndAddTag(): Promise<void> {
-  const name = newTagName.value.trim()
-  const slug = newTagSlug.value.trim()
+  const name = newTagName.value.trim().replace(/^#+/, '').trim()
   if (!name) {
     tagError.value = 'Введите название тега'
     return
   }
-  if (!slug) {
-    tagError.value = 'Введите slug тега'
-    return
-  }
-  if (!/^[a-z0-9-]+$/.test(slug)) {
-    tagError.value = 'Slug: только строчные латинские буквы, цифры и дефис'
+  if (!/^[\p{L}\p{N}_-]+$/u.test(name)) {
+    tagError.value = 'Тег: буквы, цифры, _ или - без пробелов'
     return
   }
   if (tagBusy.value) {
@@ -194,10 +187,9 @@ async function createAndAddTag(): Promise<void> {
   tagBusy.value = true
   tagError.value = ''
   try {
-    const created = await props.createTagAction({ name, slug })
+    const created = await props.createTagAction({ name })
     await props.addTagAction(created.id)
     newTagName.value = ''
-    newTagSlug.value = ''
     newTagMode.value = false
     tagFormOpen.value = false
   } catch (error) {
@@ -391,19 +383,10 @@ async function toggleCommentLike(comment: Comment): Promise<void> {
                 <input
                   v-model="newTagName"
                   maxlength="60"
-                  placeholder="Например, Кофе"
+                  placeholder="кофе"
                   :disabled="tagBusy"
                 />
-              </label>
-              <label class="field">
-                <span>Slug</span>
-                <input
-                  v-model="newTagSlug"
-                  maxlength="60"
-                  placeholder="coffee"
-                  pattern="^[a-z0-9-]+$"
-                  :disabled="tagBusy"
-                />
+                <small class="muted">Регистр не важен — сохранится в нижнем регистре</small>
               </label>
               <button type="submit" class="btn primary small" :disabled="tagBusy">
                 {{ tagBusy ? 'Сохранение…' : 'Создать и добавить' }}
