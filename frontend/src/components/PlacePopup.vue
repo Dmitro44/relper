@@ -401,12 +401,16 @@ async function toggleCommentLike(comment: Comment): Promise<void> {
             <button
               v-if="authed"
               type="button"
-              class="btn tag-btn"
+              class="tag-plus"
               :aria-expanded="tagFormOpen"
               aria-controls="tag-add-panel"
+              :aria-label="tagFormOpen ? 'Скрыть добавление тега' : 'Добавить тег'"
+              :title="tagFormOpen ? 'Скрыть добавление тега' : 'Добавить тег'"
               @click="toggleTagForm"
             >
-              {{ tagFormOpen ? 'Скрыть' : 'Добавить тег' }}
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
             </button>
           </div>
           <div v-if="placeTags.length" class="tag-chips">
@@ -425,7 +429,6 @@ async function toggleCommentLike(comment: Comment): Promise<void> {
               </button>
             </span>
           </div>
-          <p v-else class="muted tag-empty">Тегов пока нет.</p>
           <div v-if="authed && tagFormOpen" id="tag-add-panel" ref="tagPanel" class="tag-add">
             <div v-if="!newTagMode" class="tag-search">
               <label class="field">

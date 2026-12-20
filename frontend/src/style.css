@@ -539,8 +539,7 @@ h3 {
 .place-tags-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .place-tags-title {
@@ -549,9 +548,36 @@ h3 {
   font-weight: 600;
 }
 
-.tag-empty {
-  margin: 0;
-  font-size: 0.84rem;
+.tag-plus {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tag-plus svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.16s ease;
+}
+
+.tag-plus:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.tag-plus[aria-expanded='true'] {
+  color: var(--accent);
+}
+
+.tag-plus[aria-expanded='true'] svg {
+  transform: rotate(45deg);
 }
 
 .tag-chips {
