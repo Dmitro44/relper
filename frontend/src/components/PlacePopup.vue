@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import {
   formatDate,
   label,
@@ -48,7 +48,10 @@ const likeError = ref('')
 const tagBusy = ref(false)
 const tagError = ref('')
 const tagFormOpen = ref(false)
-const selectedTagId = ref('')
+const tagQuery = ref('')
+const tagActiveIndex = ref(-1)
+const tagInput = ref<HTMLInputElement | null>(null)
+const tagPanel = ref<HTMLElement | null>(null)
 const newTagMode = ref(false)
 const newTagName = ref('')
 
@@ -56,6 +59,14 @@ const placeTags = computed(() => props.place.tags ?? [])
 const availableTags = computed(() =>
   props.allTags.filter((item) => !placeTags.value.some((placeTag) => placeTag.id === item.id)),
 )
+const filteredAvailableTags = computed(() => {
+  const query = tagQuery.value.trim().toLocaleLowerCase('ru')
+  if (!query) {
+    return availableTags.value
+  }
+  return availableTags.value.filter((item) => item.name.toLocaleLowerCase('ru').includes(query))
+})
+const tagListVisible = computed(() => availableTags.value.length > 0 && !newTagMode.value)
 
 const filledStars = computed(() => {
   if (hoveredStar.value) {
@@ -70,7 +81,8 @@ watch(
     activeTab.value = 'main'
     tagFormOpen.value = false
     newTagMode.value = false
-    selectedTagId.value = ''
+    tagQuery.value = ''
+    tagActiveIndex.value = -1
     newTagName.value = ''
     tagError.value = ''
   },
@@ -148,11 +160,68 @@ async function removeTag(tag: PlaceTag): Promise<void> {
   }
 }
 
-async function addSelectedTag(): Promise<void> {
-  if (!selectedTagId.value) {
-    tagError.value = 'Выберите тег'
+function toggleTagForm(): void {
+  tagFormOpen.value = !tagFormOpen.value
+  tagError.value = ''
+  tagQuery.value = ''
+  tagActiveIndex.value = -1
+  if (tagFormOpen.value) {
+    newTagMode.value = false
+    void nextTick(() => {
+      tagPanel.value?.scrollIntoView({ block: 'nearest' })
+      tagInput.value?.focus({ preventScroll: true })
+    })
+  }
+}
+
+function toggleNewTagMode(): void {
+  newTagMode.value = !newTagMode.value
+  tagError.value = ''
+  tagActiveIndex.value = -1
+  if (!newTagMode.value) {
+    void nextTick(() => tagInput.value?.focus())
+  }
+}
+
+function onTagQueryInput(): void {
+  tagActiveIndex.value = -1
+}
+
+function moveTagActive(delta: number): void {
+  const count = filteredAvailableTags.value.length
+  if (!count) {
     return
   }
+  if (tagActiveIndex.value < 0) {
+    tagActiveIndex.value = delta > 0 ? 0 : count - 1
+    return
+  }
+  tagActiveIndex.value = (tagActiveIndex.value + delta + count) % count
+}
+
+function onTagInputKeydown(event: KeyboardEvent): void {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    moveTagActive(1)
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    moveTagActive(-1)
+  } else if (event.key === 'Enter') {
+    const active = filteredAvailableTags.value[tagActiveIndex.value]
+    if (active) {
+      event.preventDefault()
+      void addExistingTag(active)
+    }
+  } else if (event.key === 'Escape') {
+    if (tagActiveIndex.value >= 0) {
+      tagActiveIndex.value = -1
+    } else {
+      tagFormOpen.value = false
+    }
+  }
+}
+
+async function addExistingTag(item: Tag): Promise<void> {
   if (tagBusy.value) {
     return
   }
@@ -160,8 +229,9 @@ async function addSelectedTag(): Promise<void> {
   tagBusy.value = true
   tagError.value = ''
   try {
-    await props.addTagAction(selectedTagId.value)
-    selectedTagId.value = ''
+    await props.addTagAction(item.id)
+    tagQuery.value = ''
+    tagActiveIndex.value = -1
     tagFormOpen.value = false
   } catch (error) {
     tagError.value = error instanceof Error ? error.message : 'Не удалось добавить тег'
@@ -191,6 +261,8 @@ async function createAndAddTag(): Promise<void> {
     await props.addTagAction(created.id)
     newTagName.value = ''
     newTagMode.value = false
+    tagQuery.value = ''
+    tagActiveIndex.value = -1
     tagFormOpen.value = false
   } catch (error) {
     tagError.value = error instanceof Error ? error.message : 'Не удалось создать тег'
@@ -332,7 +404,7 @@ async function toggleCommentLike(comment: Comment): Promise<void> {
               class="btn tag-btn"
               :aria-expanded="tagFormOpen"
               aria-controls="tag-add-panel"
-              @click="tagFormOpen = !tagFormOpen"
+              @click="toggleTagForm"
             >
               {{ tagFormOpen ? 'Скрыть' : 'Добавить тег' }}
             </button>
@@ -354,29 +426,60 @@ async function toggleCommentLike(comment: Comment): Promise<void> {
             </span>
           </div>
           <p v-else class="muted tag-empty">Тегов пока нет.</p>
-          <div v-if="authed && tagFormOpen" id="tag-add-panel" class="tag-add">
-            <div v-if="!newTagMode" class="tag-pick-row">
-              <label class="field tag-select">
-                <span>Добавить существующий тег</span>
-                <select v-model="selectedTagId" :disabled="tagBusy || !availableTags.length">
-                  <option value="">
-                    {{ availableTags.length ? 'Выберите тег' : 'Все теги уже добавлены' }}
-                  </option>
-                  <option v-for="item in availableTags" :key="item.id" :value="item.id">
-                    {{ item.name }}
-                  </option>
-                </select>
+          <div v-if="authed && tagFormOpen" id="tag-add-panel" ref="tagPanel" class="tag-add">
+            <div v-if="!newTagMode" class="tag-search">
+              <label class="field">
+                <span>Найти тег</span>
+                <input
+                  ref="tagInput"
+                  v-model="tagQuery"
+                  type="text"
+                  role="combobox"
+                  autocomplete="off"
+                  aria-autocomplete="list"
+                  :aria-expanded="tagListVisible"
+                  aria-controls="tag-options"
+                  :aria-activedescendant="
+                    tagActiveIndex >= 0 && filteredAvailableTags[tagActiveIndex]
+                      ? `tag-option-${filteredAvailableTags[tagActiveIndex].id}`
+                      : undefined
+                  "
+                  :placeholder="availableTags.length ? 'Начните вводить название' : 'Все теги уже добавлены'"
+                  :disabled="tagBusy || !availableTags.length"
+                  @input="onTagQueryInput"
+                  @keydown="onTagInputKeydown"
+                />
               </label>
-              <button
-                type="button"
-                class="btn small"
-                :disabled="tagBusy || !selectedTagId"
-                @click="addSelectedTag"
+              <ul
+                v-if="tagListVisible"
+                id="tag-options"
+                class="tag-options"
+                role="listbox"
+                aria-label="Существующие теги"
               >
-                Добавить
-              </button>
+                <li v-if="!filteredAvailableTags.length" class="tag-options-empty muted">
+                  Ничего не найдено
+                </li>
+                <template v-else>
+                  <li v-for="(item, index) in filteredAvailableTags" :key="item.id">
+                    <button
+                      :id="`tag-option-${item.id}`"
+                      type="button"
+                      class="tag-option"
+                      :class="{ active: index === tagActiveIndex }"
+                      role="option"
+                      :aria-selected="index === tagActiveIndex"
+                      :disabled="tagBusy"
+                      @mouseenter="tagActiveIndex = index"
+                      @click="addExistingTag(item)"
+                    >
+                      {{ item.name }}
+                    </button>
+                  </li>
+                </template>
+              </ul>
             </div>
-            <button type="button" class="btn tag-btn tag-mode-toggle" @click="newTagMode = !newTagMode">
+            <button type="button" class="btn tag-btn tag-mode-toggle" @click="toggleNewTagMode">
               {{ newTagMode ? 'Выбрать существующий' : 'Создать новый тег' }}
             </button>
             <form v-if="newTagMode" class="tag-create" @submit.prevent="createAndAddTag">
