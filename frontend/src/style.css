@@ -214,74 +214,19 @@ h3 {
   box-shadow: var(--shadow);
 }
 
-.map-preview-panel {
-  position: absolute;
-  z-index: 26;
-  top: var(--sidebar-gap);
-  left: 50%;
-  width: min(560px, calc(100% - 32px));
-  transform: translateX(-50%);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  overflow: hidden;
+.suggestion-place-card {
+  border-color: #c2410c;
+  box-shadow: 0 0 0 1px rgba(194, 65, 12, 0.16), var(--shadow);
 }
 
-.map-preview-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  font-size: 0.84rem;
+.suggestion-place-card .popup-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(194, 65, 12, 0.06);
 }
 
-.map-preview-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.map-preview-label strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.map-preview-dot {
-  width: 10px;
-  height: 10px;
-  flex: none;
-  border-radius: 50%;
-  background: #c2410c;
-}
-
-.map-preview-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-  font-size: 0.8rem;
-}
-
-.map-preview-details {
-  display: grid;
-  gap: 4px;
-  padding: 10px 12px 12px;
-  border-top: 1px solid var(--line);
-  font-size: 0.82rem;
-}
-
-.map-preview-details p {
-  margin: 0;
-}
-
-.map-preview-details .description {
-  line-height: 1.45;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.suggestion-eyebrow {
+  color: #c2410c;
 }
 
 .suggestion-point {

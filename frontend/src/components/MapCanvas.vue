@@ -29,19 +29,27 @@ let previewMarker: maplibregl.Marker | null = null
 const mapStyle = 'https://tiles.openfreemap.org/styles/bright'
 
 function emitAnchor(): void {
-  if (!map || !props.selectedId) {
+  if (!map) {
     emit('anchor', null)
     return
   }
 
-  const place = props.places.find((item) => item.id === props.selectedId)
-  if (!place) {
-    emit('anchor', null)
+  if (props.selectedId) {
+    const place = props.places.find((item) => item.id === props.selectedId)
+    if (place) {
+      const point = map.project([place.coordinates.lng, place.coordinates.lat])
+      emit('anchor', { x: point.x, y: point.y })
+      return
+    }
+  }
+
+  if (props.preview) {
+    const point = map.project([props.preview.lng, props.preview.lat])
+    emit('anchor', { x: point.x, y: point.y })
     return
   }
 
-  const point = map.project([place.coordinates.lng, place.coordinates.lat])
-  emit('anchor', { x: point.x, y: point.y })
+  emit('anchor', null)
 }
 
 function renderMarkers(): void {
@@ -91,14 +99,10 @@ function focusSelected(): void {
 }
 
 function renderPreview(): void {
-  const hadPreview = previewMarker !== null
   previewMarker?.remove()
   previewMarker = null
 
   if (!map || !props.preview) {
-    if (hadPreview) {
-      map?.flyTo({ center: [props.center.lng, props.center.lat], zoom: 11 })
-    }
     return
   }
 
@@ -110,6 +114,7 @@ function renderPreview(): void {
   element.addEventListener('click', (event) => {
     event.stopPropagation()
     emit('preview-click')
+    requestAnimationFrame(emitAnchor)
   })
 
   previewMarker = new maplibregl.Marker({ element, anchor: 'bottom' })
@@ -150,7 +155,10 @@ onMounted(() => {
   map.on('move', emitAnchor)
   map.on('zoom', emitAnchor)
   map.on('resize', emitAnchor)
-  map.on('click', (event) => emit('map-click', { lat: event.lngLat.lat, lng: event.lngLat.lng }))
+  map.on('click', (event) => {
+    emit('map-click', { lat: event.lngLat.lat, lng: event.lngLat.lng })
+    requestAnimationFrame(emitAnchor)
+  })
 
   renderMarkers()
   requestAnimationFrame(() => map?.resize())
@@ -185,7 +193,10 @@ watch(
 
 watch(
   () => props.preview,
-  () => renderPreview(),
+  () => {
+    renderPreview()
+    requestAnimationFrame(emitAnchor)
+  },
   { deep: true },
 )
 

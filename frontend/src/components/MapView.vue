@@ -8,6 +8,7 @@ import type { Comment, LikeSummary, Location, Place, Suggestion, SuggestionInput
 import MapCanvas from './MapCanvas.vue'
 import PlacePopup from './PlacePopup.vue'
 import SuggestPlaceForm from './SuggestPlaceForm.vue'
+import SuggestionPopup from './SuggestionPopup.vue'
 import TipComposer from './TipComposer.vue'
 import ThemeToggle from './ThemeToggle.vue'
 
@@ -39,17 +40,12 @@ const tipComposerOpen = ref(false)
 const suggestionOpen = ref(false)
 const suggestionPicking = ref(false)
 const suggestionPoint = ref<{ lat: number; lng: number } | null>(null)
-const previewDetailsOpen = ref(false)
+const previewCardOpen = ref(false)
 const loadingLocations = ref(false)
 const loadingPlaces = ref(false)
 const error = ref('')
 
 const categories = placeCategories
-const previewStatusLabels: Record<string, string> = {
-  pending: 'На проверке',
-  approved: 'Одобрено',
-  rejected: 'Отклонено',
-}
 const selectedLocation = computed(
   () => locations.value.find((item) => item.id === selectedLocationId.value) ?? null,
 )
@@ -101,17 +97,21 @@ function resetSelection(): void {
 
 function closePlace(): void {
   resetSelection()
+  if (props.preview) {
+    previewCardOpen.value = true
+  }
 }
 
-function togglePreviewDetails(): void {
-  previewDetailsOpen.value = !previewDetailsOpen.value
+function selectPreview(): void {
+  if (!props.preview) {
+    return
+  }
+  resetSelection()
+  previewCardOpen.value = true
 }
 
 function exitPreview(): void {
-  category.value = ''
-  search.value = ''
-  sort.value = 'wilson'
-  previewDetailsOpen.value = false
+  previewCardOpen.value = false
   emit('close-preview')
 }
 
@@ -211,6 +211,7 @@ async function selectPlace(id: string): Promise<void> {
     return
   }
 
+  previewCardOpen.value = false
   selectedPlaceId.value = id
   place.value = null
   comments.value = []
@@ -394,7 +395,7 @@ async function retry(): Promise<void> {
 watch(
   () => props.preview,
   (value) => {
-    previewDetailsOpen.value = false
+    previewCardOpen.value = !!value
     if (!value) {
       return
     }
@@ -420,6 +421,9 @@ watch([category, sort], async () => {
 watch(filteredPlaces, (current) => {
   if (selectedPlaceId.value && !current.some((item) => item.id === selectedPlaceId.value)) {
     resetSelection()
+    if (props.preview) {
+      previewCardOpen.value = true
+    }
   }
 })
 
@@ -437,43 +441,8 @@ onMounted(loadLocations)
       @select="selectPlace"
       @anchor="setAnchor"
       @map-click="handleMapClick"
-      @preview-click="togglePreviewDetails"
+      @preview-click="selectPreview"
     />
-
-    <div
-      v-if="props.preview"
-      class="map-preview-panel"
-      role="region"
-      aria-label="Просмотр предложенного места"
-    >
-      <div class="map-preview-bar">
-        <span class="map-preview-label">
-          <span class="map-preview-dot" aria-hidden="true"></span>
-          <span>Предложенное место: <strong>{{ props.preview.name }}</strong></span>
-        </span>
-        <div class="map-preview-actions">
-          <button
-            type="button"
-            class="link"
-            :aria-expanded="previewDetailsOpen"
-            @click="togglePreviewDetails"
-          >
-            {{ previewDetailsOpen ? 'Скрыть' : 'Подробнее' }}
-          </button>
-          <button type="button" class="link" @click="exitPreview">Показать все места</button>
-        </div>
-      </div>
-      <div v-if="previewDetailsOpen" class="map-preview-details">
-        <p class="eyebrow">{{ label(placeCategoryLabels, props.preview.category) }}</p>
-        <p v-if="props.preview.address" class="muted">{{ props.preview.address }}</p>
-        <p v-if="props.preview.description" class="description">{{ props.preview.description }}</p>
-        <p class="muted">
-          {{ previewStatusLabels[props.preview.status] ?? props.preview.status }} ·
-          {{ props.preview.coordinates.lat.toFixed(5) }},
-          {{ props.preview.coordinates.lng.toFixed(5) }}
-        </p>
-      </div>
-    </div>
 
     <button
       type="button"
@@ -596,8 +565,12 @@ onMounted(loadLocations)
       <button type="button" class="btn ghost small" @click="retry">Повторить</button>
     </div>
 
+    <div v-if="props.preview && previewCardOpen && anchor" class="place-popup" :style="popupStyle">
+      <SuggestionPopup :suggestion="props.preview" @close="exitPreview" />
+    </div>
+
     <div
-      v-if="place && anchor"
+      v-if="place && anchor && !previewCardOpen"
       class="place-popup"
       :class="{ 'has-composer': tipComposerOpen }"
       :style="popupStyle"
