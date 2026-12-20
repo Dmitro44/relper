@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '../api/client'
 import { errorMessage } from '../api/error'
 import { auth } from '../auth'
@@ -9,6 +9,7 @@ import MapCanvas from './MapCanvas.vue'
 import PlacePopup from './PlacePopup.vue'
 import SuggestPlaceForm from './SuggestPlaceForm.vue'
 import SuggestionPopup from './SuggestionPopup.vue'
+import TasksPanel from './TasksPanel.vue'
 import TipComposer from './TipComposer.vue'
 import ThemeToggle from './ThemeToggle.vue'
 
@@ -16,10 +17,12 @@ const emit = defineEmits<{
   login: []
   profile: []
   'close-preview': []
+  panel: ['places' | 'tasks']
 }>()
 
 const props = defineProps<{
   preview?: Suggestion | null
+  panel?: 'places' | 'tasks'
 }>()
 
 const locations = ref<Location[]>([])
@@ -45,6 +48,7 @@ const previewCardOpen = ref(false)
 const loadingLocations = ref(false)
 const loadingPlaces = ref(false)
 const error = ref('')
+const activeTaskCount = ref(0)
 
 const categories = placeCategories
 const selectedLocation = computed(
@@ -86,6 +90,13 @@ const popupStyle = computed<Record<string, string> | undefined>(() => {
     '--anchor-y': `${anchor.value.y}px`,
   }
 })
+const activePanel = computed(() => props.panel ?? 'places')
+
+function setPanel(next: 'places' | 'tasks'): void {
+  if (next !== activePanel.value) {
+    emit('panel', next)
+  }
+}
 
 function resetSelection(): void {
   selectedPlaceId.value = null
@@ -465,6 +476,29 @@ async function retry(): Promise<void> {
   }
 }
 
+async function openPlaceFromTask(placeId: string): Promise<void> {
+  error.value = ''
+  const { data, error: requestError } = await api.GET('/places/{id}', {
+    params: { path: { id: placeId } },
+  })
+  if (requestError || !data) {
+    error.value = errorMessage(requestError)
+    return
+  }
+
+  emit('panel', 'places')
+  search.value = ''
+  category.value = ''
+  if (selectedLocationId.value !== data.location_id) {
+    selectedLocationId.value = data.location_id
+    await nextTick()
+  } else {
+    resetSelection()
+    await loadPlaces()
+  }
+  await selectPlace(placeId)
+}
+
 watch(
   () => props.preview,
   (value) => {
@@ -533,7 +567,7 @@ onMounted(() => {
       </svg>
     </button>
 
-    <aside class="map-sidebar" aria-label="Поиск мест">
+    <aside class="map-sidebar" aria-label="Карта и списки">
       <div class="sidebar-head">
         <div class="brand">
           <span class="brand-mark" aria-hidden="true">R</span>
@@ -547,7 +581,32 @@ onMounted(() => {
         </div>
       </div>
 
-      <label class="field sidebar-search">
+      <nav class="sidebar-tabs" role="tablist" aria-label="Разделы карты">
+        <button
+          type="button"
+          class="sidebar-tab"
+          :class="{ active: activePanel === 'places' }"
+          role="tab"
+          :aria-selected="activePanel === 'places'"
+          @click="setPanel('places')"
+        >
+          Места
+        </button>
+        <button
+          type="button"
+          class="sidebar-tab"
+          :class="{ active: activePanel === 'tasks' }"
+          role="tab"
+          :aria-selected="activePanel === 'tasks'"
+          @click="setPanel('tasks')"
+        >
+          Задачи
+          <span v-if="activeTaskCount" class="sidebar-tab-count">{{ activeTaskCount }}</span>
+        </button>
+      </nav>
+
+      <template v-if="activePanel === 'places'">
+        <label class="field sidebar-search">
         <span>Поиск</span>
         <input
           v-model="search"
@@ -630,6 +689,15 @@ onMounted(() => {
           </button>
         </li>
       </ul>
+      </template>
+
+      <TasksPanel
+        v-show="activePanel === 'tasks'"
+        :locations="locations"
+        @count="activeTaskCount = $event"
+        @open-place="openPlaceFromTask"
+        @login="emit('login')"
+      />
     </aside>
 
     <div v-if="suggestionPicking" class="banner map-pick-hint" role="status">

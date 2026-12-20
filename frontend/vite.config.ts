@@ -15,7 +15,12 @@ export default defineConfig({
       '/tips': apiTarget,
       '/comments': apiTarget,
       '/tags': apiTarget,
-      '/tasks': apiTarget,
+      '/tasks': {
+        target: apiTarget,
+        bypass(req) {
+          return req.headers.accept?.includes('text/html') ? '/index.html' : undefined
+        },
+      },
       '/audit': {
         target: apiTarget,
         bypass(req) {
