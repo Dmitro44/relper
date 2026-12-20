@@ -8,6 +8,7 @@ import (
 )
 
 type Repository interface {
+	ListByUser(ctx context.Context, userID uuid.UUID, done *bool) ([]task.Task, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*task.Task, error)
 	Create(ctx context.Context, input CreateInput) (*task.Task, error)
 	Update(ctx context.Context, id, userID uuid.UUID, admin bool, input UpdateInput) (*task.Task, error)

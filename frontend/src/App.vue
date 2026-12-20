@@ -11,7 +11,7 @@ import SuggestionsView from './components/SuggestionsView.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 import type { Suggestion } from './types'
 
-type View = 'map' | 'login' | 'audit' | 'profile' | 'suggestions'
+type View = 'map' | 'login' | 'audit' | 'profile' | 'suggestions' | 'tasks'
 
 function viewFromPath(path: string): View {
   if (path === '/login' || path === '/login/') {
@@ -25,6 +25,9 @@ function viewFromPath(path: string): View {
   }
   if (path === '/suggestions' || path === '/suggestions/') {
     return 'suggestions'
+  }
+  if (path === '/tasks' || path === '/tasks/') {
+    return 'tasks'
   }
   return 'map'
 }
@@ -53,6 +56,10 @@ function openAdminTab(tab: 'profile' | 'suggestions' | 'audit'): void {
   } else {
     go('suggestions')
   }
+}
+
+function setMapPanel(panel: 'places' | 'tasks'): void {
+  go(panel === 'tasks' ? 'tasks' : 'map')
 }
 
 function go(next: View): void {
@@ -160,8 +167,10 @@ watch(
   <MapView
     v-else
     :preview="mapPreview"
+    :panel="view === 'tasks' ? 'tasks' : 'places'"
     @login="go('login')"
     @profile="go('profile')"
     @close-preview="clearMapPreview"
+    @panel="setMapPanel"
   />
 </template>

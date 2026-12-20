@@ -23,6 +23,15 @@ func NewTaskHandler(svc *tasksvc.TaskService) *TaskHandler {
 
 func (h *TaskHandler) Register(public huma.API) {
 	huma.Register(public, huma.Operation{
+		OperationID:   "list-tasks",
+		Method:        http.MethodGet,
+		Path:          "/tasks",
+		Summary:       "List the current user's tasks",
+		Tags:          []string{"Tasks"},
+		DefaultStatus: http.StatusOK,
+	}, h.HandleList)
+
+	huma.Register(public, huma.Operation{
 		OperationID:   "get-task",
 		Method:        http.MethodGet,
 		Path:          "/tasks/{id}",
@@ -57,6 +66,33 @@ func (h *TaskHandler) Register(public huma.API) {
 		Tags:          []string{"Tasks"},
 		DefaultStatus: http.StatusNoContent,
 	}, h.HandleDelete)
+}
+
+func (h *TaskHandler) HandleList(ctx context.Context, in *ListTasksRequest) (*ListTasksResponse, error) {
+	userID, ok := auth.UserID(ctx)
+	if !ok {
+		return nil, httperr.Map(errors.NewUnauthorizedError("invalid user id from context"))
+	}
+
+	var done *bool
+	switch in.Done {
+	case "true":
+		v := true
+		done = &v
+	case "false":
+		v := false
+		done = &v
+	case "":
+	default:
+		return nil, httperr.Map(errors.NewBadRequestError("done must be true or false"))
+	}
+
+	items, err := h.svc.ListByUser(ctx, userID, done)
+	if err != nil {
+		return nil, httperr.Map(err)
+	}
+
+	return &ListTasksResponse{Body: toTaskItems(items)}, nil
 }
 
 func (h *TaskHandler) HandleGetByID(ctx context.Context, in *GetTaskRequest) (*TaskResponse, error) {
