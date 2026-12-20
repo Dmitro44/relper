@@ -26,6 +26,10 @@ type UpdateTaskRequest struct {
 	}
 }
 
+type ListTasksRequest struct {
+	Done string `query:"done" enum:"true,false"`
+}
+
 type GetTaskRequest struct {
 	ID uuid.UUID `path:"id"`
 }
@@ -44,8 +48,21 @@ type TaskItem struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+type ListTasksResponse struct {
+	Body []TaskItem
+}
+
 type TaskResponse struct {
 	Body TaskItem
+}
+
+func toTaskItems(items []task.Task) []TaskItem {
+	out := make([]TaskItem, 0, len(items))
+	for _, item := range items {
+		out = append(out, toTaskItem(item))
+	}
+
+	return out
 }
 
 func toTaskItem(t task.Task) TaskItem {

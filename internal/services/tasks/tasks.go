@@ -36,6 +36,15 @@ func NewTaskService(repo tasksrepo.Repository) *TaskService {
 	}
 }
 
+func (t *TaskService) ListByUser(ctx context.Context, userID uuid.UUID, done *bool) ([]task.Task, error) {
+	items, err := t.repo.ListByUser(ctx, userID, done)
+	if err != nil {
+		return nil, apperr.NewInternalError("failed to list tasks", err)
+	}
+
+	return items, nil
+}
+
 func (t *TaskService) GetByID(ctx context.Context, id, callerID uuid.UUID, admin bool) (*task.Task, error) {
 	taskEntity, err := t.repo.GetByID(ctx, id)
 	if err != nil {

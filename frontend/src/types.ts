@@ -10,6 +10,7 @@ export type Me = components['schemas']['MeBody']
 export type Suggestion = components['schemas']['SuggestionItem']
 export type Tag = components['schemas']['TagItem']
 export type PlaceTag = components['schemas']['PlaceTagItem']
+export type Task = components['schemas']['TaskItem']
 export type SuggestionStatus = 'pending' | 'approved' | 'rejected'
 
 export interface TipInput {

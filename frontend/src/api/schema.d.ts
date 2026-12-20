@@ -484,7 +484,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List the current user's tasks */
+        get: operations["list-tasks"];
         put?: never;
         /** Create a task */
         post: operations["create-task"];
@@ -2520,6 +2521,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagItem"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-tasks": {
+        parameters: {
+            query?: {
+                done?: "true" | "false";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskItem"][] | null;
                 };
             };
             /** @description Error */

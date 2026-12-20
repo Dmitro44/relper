@@ -26,6 +26,30 @@ func NewTasksRepo(pool *pgxpool.Pool) *Pgx {
 	}
 }
 
+func (p *Pgx) ListByUser(ctx context.Context, userID uuid.UUID, done *bool) ([]task.Task, error) {
+	builder := sq.Select("id, user_id, title, description, place_id, done, created_at").
+		From("tasks").
+		Where(squirrel.Eq{"user_id": userID})
+
+	if done != nil {
+		builder = builder.Where(squirrel.Eq{"done": *done})
+	}
+
+	builder = builder.OrderBy("created_at DESC", "id DESC")
+
+	query, args, err := builder.ToSql()
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := p.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+
+	return pgx.CollectRows(rows, pgx.RowToStructByName[task.Task])
+}
+
 func (p *Pgx) GetByID(ctx context.Context, id uuid.UUID) (*task.Task, error) {
 	query := `
 select id, user_id, title, description, place_id, done, created_at
