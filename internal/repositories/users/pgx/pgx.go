@@ -35,7 +35,7 @@ returning id, email, password_hash, nickname, created_at;
 	rows, err := p.pool.Query(
 		ctx, createQuery,
 		input.Email,
-		input.PasswordHash,
+		string(input.PasswordHash),
 		input.Nickname,
 	)
 	if err != nil {
