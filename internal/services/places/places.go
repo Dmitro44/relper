@@ -106,12 +106,13 @@ func (p *PlaceService) GetByID(ctx context.Context, id uuid.UUID) (*place.Place,
 	return placeEntity, nil
 }
 
-func (p *PlaceService) ListByLocation(ctx context.Context, locationID uuid.UUID, category string, sortBy SortKey) ([]place.WithRating, error) {
+func (p *PlaceService) ListByLocation(ctx context.Context, locationID uuid.UUID, category, tag string, sortBy SortKey) ([]place.WithRating, error) {
 	if _, err := p.locationservice.GetByID(ctx, locationID); err != nil {
 		return nil, err
 	}
 
-	items, err := p.repo.ListByLocation(ctx, locationID, category)
+	tag = strings.ToLower(strings.TrimSpace(tag))
+	items, err := p.repo.ListByLocation(ctx, locationID, category, tag)
 	if err != nil {
 		return nil, apperr.NewInternalError("failed to list places", err)
 	}

@@ -97,7 +97,7 @@ func (h *PlaceHandler) HandleGetByID(ctx context.Context, in *GetPlaceRequest) (
 }
 
 func (h *PlaceHandler) HandleListByLocation(ctx context.Context, in *ListPlacesRequest) (*ListPlacesResponse, error) {
-	items, err := h.svc.ListByLocation(ctx, in.ID, in.Category, placesvc.SortKey(in.Sort))
+	items, err := h.svc.ListByLocation(ctx, in.ID, in.Category, in.Tag, placesvc.SortKey(in.Sort))
 	if err != nil {
 		return nil, httperr.Map(err)
 	}

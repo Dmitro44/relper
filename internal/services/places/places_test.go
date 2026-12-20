@@ -26,6 +26,7 @@ type fakeRepository struct {
 	listCalled           bool
 	listLocationID       uuid.UUID
 	listCategory         string
+	listTag              string
 }
 
 func (f *fakeRepository) GetByID(ctx context.Context, id uuid.UUID) (*place.Place, error) {
@@ -45,10 +46,11 @@ func (f *fakeRepository) GetByIDWithRating(ctx context.Context, id uuid.UUID) (*
 	return f.getByIDWithRating, nil
 }
 
-func (f *fakeRepository) ListByLocation(ctx context.Context, locationID uuid.UUID, category string) ([]placesrepo.PlaceWithRating, error) {
+func (f *fakeRepository) ListByLocation(ctx context.Context, locationID uuid.UUID, category, tag string) ([]placesrepo.PlaceWithRating, error) {
 	f.listCalled = true
 	f.listLocationID = locationID
 	f.listCategory = category
+	f.listTag = tag
 	return f.list, f.listErr
 }
 
@@ -143,7 +145,7 @@ func TestListByLocation(t *testing.T) {
 		locations := &fakeLocationGetter{err: apperr.NewNotFoundError("location not found")}
 		svc := NewPlaceService(repo, locations, &fakeTagRepository{})
 
-		_, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
+		_, err := svc.ListByLocation(context.Background(), locationID, "", "", SortWilson)
 
 		assertErrorCode(t, err, apperr.ErrorCodeNotFound)
 		if repo.listCalled {
@@ -155,7 +157,7 @@ func TestListByLocation(t *testing.T) {
 		repo := &fakeRepository{listErr: errors.New("boom")}
 		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
-		_, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
+		_, err := svc.ListByLocation(context.Background(), locationID, "", "", SortWilson)
 
 		assertErrorCode(t, err, apperr.ErrorCodeInternal)
 	})
@@ -173,7 +175,7 @@ func TestListByLocation(t *testing.T) {
 		}}
 		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
-		items, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
+		items, err := svc.ListByLocation(context.Background(), locationID, "", "", SortWilson)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -206,7 +208,7 @@ func TestListByLocation(t *testing.T) {
 		}}
 		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
-		items, err := svc.ListByLocation(context.Background(), locationID, "", SortAvgStars)
+		items, err := svc.ListByLocation(context.Background(), locationID, "", "", SortAvgStars)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -222,7 +224,7 @@ func TestListByLocation(t *testing.T) {
 		}}
 		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
-		items, err := svc.ListByLocation(context.Background(), locationID, "", SortName)
+		items, err := svc.ListByLocation(context.Background(), locationID, "", "", SortName)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -235,7 +237,7 @@ func TestListByLocation(t *testing.T) {
 		repo := &fakeRepository{}
 		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
-		_, err := svc.ListByLocation(context.Background(), locationID, "cafe", SortWilson)
+		_, err := svc.ListByLocation(context.Background(), locationID, "cafe", "", SortWilson)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -247,10 +249,23 @@ func TestListByLocation(t *testing.T) {
 		}
 	})
 
+	t.Run("tag forwarded normalized", func(t *testing.T) {
+		repo := &fakeRepository{}
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
+
+		_, err := svc.ListByLocation(context.Background(), locationID, "", "  Кофе ", SortWilson)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if repo.listTag != "кофе" {
+			t.Fatalf("expected tag кофе, got %q", repo.listTag)
+		}
+	})
+
 	t.Run("empty result is non-nil", func(t *testing.T) {
 		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{}, &fakeTagRepository{})
 
-		items, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
+		items, err := svc.ListByLocation(context.Background(), locationID, "", "", SortWilson)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -318,7 +333,7 @@ func TestListByLocationSort(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := NewPlaceService(&fakeRepository{list: tt.list}, &fakeLocationGetter{}, &fakeTagRepository{})
 
-			items, err := svc.ListByLocation(context.Background(), locationID, "", tt.key)
+			items, err := svc.ListByLocation(context.Background(), locationID, "", "", tt.key)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -380,7 +395,7 @@ func TestPlaceResponsesIncludeTags(t *testing.T) {
 		}}
 		svc := NewPlaceService(repo, &fakeLocationGetter{}, tags)
 
-		items, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
+		items, err := svc.ListByLocation(context.Background(), locationID, "", "", SortWilson)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -469,7 +484,7 @@ func TestPlaceResponsesIncludeTags(t *testing.T) {
 		repo := &fakeRepository{list: []placesrepo.PlaceWithRating{{Place: place.Place{ID: uuid.New()}}}}
 		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{listErr: errors.New("boom")})
 
-		_, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
+		_, err := svc.ListByLocation(context.Background(), locationID, "", "", SortWilson)
 
 		assertErrorCode(t, err, apperr.ErrorCodeInternal)
 	})

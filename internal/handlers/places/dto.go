@@ -45,6 +45,7 @@ type GetPlaceRequest struct {
 type ListPlacesRequest struct {
 	ID       uuid.UUID `path:"id"`
 	Category string    `query:"category"`
+	Tag      string    `query:"tag"`
 	Sort     string    `query:"sort" enum:"wilson,avg_stars,votes_count,name" default:"wilson"`
 }
 
