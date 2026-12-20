@@ -3,10 +3,14 @@ import { ref } from 'vue'
 import { api } from '../api/client'
 import { errorMessage } from '../api/error'
 import { auth } from '../auth'
+import ProfileTabs from './ProfileTabs.vue'
 import ThemeToggle from './ThemeToggle.vue'
 
 const emit = defineEmits<{
   back: []
+  audit: []
+  suggestions: []
+  logout: []
 }>()
 
 const nickname = ref(auth.user?.nickname ?? '')
@@ -14,6 +18,14 @@ const email = ref(auth.user?.email ?? '')
 const busy = ref(false)
 const error = ref('')
 const saved = ref(false)
+
+function openTab(tab: 'profile' | 'suggestions' | 'audit'): void {
+  if (tab === 'suggestions') {
+    emit('suggestions')
+  } else if (tab === 'audit') {
+    emit('audit')
+  }
+}
 
 async function save(): Promise<void> {
   if (!auth.user) {
@@ -64,6 +76,8 @@ async function save(): Promise<void> {
       </div>
     </header>
 
+    <ProfileTabs active="profile" @select="openTab" />
+
     <section class="panel auth-card profile-card">
       <header class="auth-head">
         <h2>Профиль</h2>
@@ -92,6 +106,9 @@ async function save(): Promise<void> {
             {{ busy ? 'Сохранение…' : 'Сохранить' }}
           </button>
           <button class="btn ghost" type="button" @click="emit('back')">Отмена</button>
+          <button type="button" class="btn ghost" @click="emit('logout')">
+            Выйти
+          </button>
         </div>
 
         <p v-if="error" class="form-error" role="alert">{{ error }}</p>

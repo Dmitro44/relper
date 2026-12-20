@@ -2,19 +2,24 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../api/client'
 import { errorMessage } from '../api/error'
-import { auth, isAdmin } from '../auth'
+import { auth } from '../auth'
 import { label, placeCategories, placeCategoryLabels } from '../labels'
-import type { Comment, LikeSummary, Location, Place, Tip, TipInput } from '../types'
+import type { Comment, LikeSummary, Location, Place, Suggestion, SuggestionInput, Tip, TipInput } from '../types'
 import MapCanvas from './MapCanvas.vue'
 import PlacePopup from './PlacePopup.vue'
-import ThemeToggle from './ThemeToggle.vue'
+import SuggestPlaceForm from './SuggestPlaceForm.vue'
+import SuggestionPopup from './SuggestionPopup.vue'
 import TipComposer from './TipComposer.vue'
+import ThemeToggle from './ThemeToggle.vue'
 
 const emit = defineEmits<{
   login: []
-  logout: []
-  audit: []
   profile: []
+  'close-preview': []
+}>()
+
+const props = defineProps<{
+  preview?: Suggestion | null
 }>()
 
 const locations = ref<Location[]>([])
@@ -32,6 +37,10 @@ const myRating = ref<number | null>(null)
 const tipLikes = ref<Record<string, LikeSummary>>({})
 const commentLikes = ref<Record<string, LikeSummary>>({})
 const tipComposerOpen = ref(false)
+const suggestionOpen = ref(false)
+const suggestionPicking = ref(false)
+const suggestionPoint = ref<{ lat: number; lng: number } | null>(null)
+const previewCardOpen = ref(false)
 const loadingLocations = ref(false)
 const loadingPlaces = ref(false)
 const error = ref('')
@@ -42,6 +51,15 @@ const selectedLocation = computed(
 )
 const center = computed(
   () => selectedLocation.value?.coordinates ?? { lat: 53.9006, lng: 27.559 },
+)
+const preview = computed(() =>
+  props.preview
+    ? {
+        lat: props.preview.coordinates.lat,
+        lng: props.preview.coordinates.lng,
+        name: props.preview.name,
+      }
+    : null,
 )
 const filteredPlaces = computed(() => {
   const query = search.value.trim().toLocaleLowerCase('ru')
@@ -79,6 +97,22 @@ function resetSelection(): void {
 
 function closePlace(): void {
   resetSelection()
+  if (props.preview) {
+    previewCardOpen.value = true
+  }
+}
+
+function selectPreview(): void {
+  if (!props.preview) {
+    return
+  }
+  resetSelection()
+  previewCardOpen.value = true
+}
+
+function exitPreview(): void {
+  previewCardOpen.value = false
+  emit('close-preview')
 }
 
 function setAnchor(point: { x: number; y: number } | null): void {
@@ -100,6 +134,8 @@ async function loadLocations(): Promise<void> {
   locations.value = data
   if (data.length && !data.some((item) => item.id === selectedLocationId.value)) {
     selectedLocationId.value = data[0].id
+  } else if (selectedLocationId.value) {
+    await loadPlaces()
   }
 }
 
@@ -175,6 +211,7 @@ async function selectPlace(id: string): Promise<void> {
     return
   }
 
+  previewCardOpen.value = false
   selectedPlaceId.value = id
   place.value = null
   comments.value = []
@@ -298,6 +335,53 @@ async function addTip(payload: TipInput): Promise<void> {
   await loadPlace(id)
 }
 
+function openSuggestion(): void {
+  if (!auth.user) {
+    emit('login')
+    return
+  }
+  resetSelection()
+  suggestionOpen.value = false
+  suggestionPicking.value = true
+  suggestionPoint.value = null
+}
+
+function cancelSuggestion(): void {
+  suggestionOpen.value = false
+  suggestionPicking.value = false
+  suggestionPoint.value = null
+}
+
+function handleMapClick(point: { lat: number; lng: number }): void {
+  if (suggestionPicking.value) {
+    suggestionPoint.value = point
+    suggestionPicking.value = false
+    suggestionOpen.value = true
+    return
+  }
+  closePlace()
+}
+
+async function submitSuggestion(payload: SuggestionInput): Promise<void> {
+  if (!selectedLocation.value) {
+    throw new Error('Сначала выберите локацию')
+  }
+
+  const { error: requestError } = await api.POST('/place-suggestions', {
+    body: {
+      location_id: selectedLocation.value.id,
+      name: payload.name,
+      category: payload.category,
+      address: payload.address,
+      description: payload.description,
+      coordinates: payload.coordinates,
+    },
+  })
+  if (requestError) {
+    throw new Error(errorMessage(requestError))
+  }
+}
+
 async function retry(): Promise<void> {
   if (!locations.value.length) {
     await loadLocations()
@@ -308,8 +392,23 @@ async function retry(): Promise<void> {
   }
 }
 
+watch(
+  () => props.preview,
+  (value) => {
+    previewCardOpen.value = !!value
+    if (!value) {
+      return
+    }
+    selectedLocationId.value = value.location_id
+    selectedPlaceId.value = null
+    place.value = null
+  },
+  { immediate: true },
+)
+
 watch(selectedLocationId, async () => {
   resetSelection()
+  cancelSuggestion()
   await loadPlaces()
 })
 
@@ -322,6 +421,9 @@ watch([category, sort], async () => {
 watch(filteredPlaces, (current) => {
   if (selectedPlaceId.value && !current.some((item) => item.id === selectedPlaceId.value)) {
     resetSelection()
+    if (props.preview) {
+      previewCardOpen.value = true
+    }
   }
 })
 
@@ -329,15 +431,31 @@ onMounted(loadLocations)
 </script>
 
 <template>
-  <section class="map-page">
+  <section class="map-page" :class="{ 'is-picking': suggestionPicking }">
     <MapCanvas
       :places="filteredPlaces"
       :selected-id="selectedPlaceId"
       :center="center"
+      :picking="suggestionPicking"
+      :preview="preview"
       @select="selectPlace"
       @anchor="setAnchor"
-      @close="closePlace"
+      @map-click="handleMapClick"
+      @preview-click="selectPreview"
     />
+
+    <button
+      type="button"
+      class="map-profile-btn"
+      :aria-label="auth.user ? 'Профиль' : 'Войти'"
+      :title="auth.user ? 'Профиль' : 'Войти'"
+      @click="auth.user ? emit('profile') : emit('login')"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="8" r="3.5" />
+        <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+      </svg>
+    </button>
 
     <aside class="map-sidebar" aria-label="Поиск мест">
       <div class="sidebar-head">
@@ -348,17 +466,8 @@ onMounted(loadLocations)
             <span>Карта переезда</span>
           </div>
         </div>
-
         <div class="sidebar-actions">
           <ThemeToggle />
-          <div class="sidebar-session">
-            <template v-if="auth.user">
-              <span class="session-name">{{ auth.user.nickname }}</span>
-              <button type="button" class="link" @click="emit('profile')">Профиль</button>
-              <button type="button" class="link" @click="emit('logout')">Выйти</button>
-            </template>
-            <button v-else type="button" class="btn small" @click="emit('login')">Войти</button>
-          </div>
         </div>
       </div>
 
@@ -405,10 +514,11 @@ onMounted(loadLocations)
 
       <div class="sidebar-meta">
         <span>{{ filteredPlaces.length }} мест</span>
-        <span v-if="selectedLocation" class="muted">
-          {{ selectedLocation.city }}, {{ selectedLocation.country }}
-        </span>
       </div>
+
+      <button type="button" class="btn ghost small sidebar-suggest" @click="openSuggestion">
+        Предложить место
+      </button>
 
       <div v-if="loadingLocations || loadingPlaces" class="state">Загрузка мест…</div>
       <div v-else-if="!locations.length" class="state">Пока нет локаций.</div>
@@ -435,22 +545,32 @@ onMounted(loadLocations)
           </button>
         </li>
       </ul>
-
-      <div class="sidebar-foot">
-        <span class="muted">{{ selectedLocation?.city ?? 'Минск' }}</span>
-        <button v-if="isAdmin()" type="button" class="link" @click="emit('audit')">
-          Аудит
-        </button>
-      </div>
     </aside>
+
+    <div v-if="suggestionPicking" class="banner map-pick-hint" role="status">
+      <span>Нажмите на карту, чтобы выбрать место.</span>
+      <button type="button" class="link" @click="cancelSuggestion">Отмена</button>
+    </div>
+
+    <SuggestPlaceForm
+      v-if="suggestionOpen && selectedLocation && auth.user && suggestionPoint"
+      :location="selectedLocation"
+      :coordinates="suggestionPoint"
+      :action="submitSuggestion"
+      @close="cancelSuggestion"
+    />
 
     <div v-if="error" class="banner error map-error" role="alert">
       <span>{{ error }}</span>
       <button type="button" class="btn ghost small" @click="retry">Повторить</button>
     </div>
 
+    <div v-if="props.preview && previewCardOpen && anchor" class="place-popup" :style="popupStyle">
+      <SuggestionPopup :suggestion="props.preview" @close="exitPreview" />
+    </div>
+
     <div
-      v-if="place && anchor"
+      v-if="place && anchor && !previewCardOpen"
       class="place-popup"
       :class="{ 'has-composer': tipComposerOpen }"
       :style="popupStyle"

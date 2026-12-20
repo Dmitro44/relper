@@ -4,10 +4,14 @@ import { auth, isAdmin, loadMe, logout } from './auth'
 import AuditView from './components/AuditView.vue'
 import LoginView from './components/LoginView.vue'
 import MapView from './components/MapView.vue'
+import MySuggestionsView from './components/MySuggestionsView.vue'
 import ProfileView from './components/ProfileView.vue'
+import ProfileTabs from './components/ProfileTabs.vue'
+import SuggestionsView from './components/SuggestionsView.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
+import type { Suggestion } from './types'
 
-type View = 'map' | 'login' | 'audit' | 'profile'
+type View = 'map' | 'login' | 'audit' | 'profile' | 'suggestions'
 
 function viewFromPath(path: string): View {
   if (path === '/login' || path === '/login/') {
@@ -19,6 +23,9 @@ function viewFromPath(path: string): View {
   if (path === '/profile' || path === '/profile/') {
     return 'profile'
   }
+  if (path === '/suggestions' || path === '/suggestions/') {
+    return 'suggestions'
+  }
   return 'map'
 }
 
@@ -27,6 +34,26 @@ function pathFor(view: View): string {
 }
 
 const view = ref<View>(viewFromPath(window.location.pathname))
+const mapPreview = ref<Suggestion | null>(null)
+
+function showSuggestionOnMap(item: Suggestion): void {
+  mapPreview.value = item
+  go('map')
+}
+
+function clearMapPreview(): void {
+  mapPreview.value = null
+}
+
+function openAdminTab(tab: 'profile' | 'suggestions' | 'audit'): void {
+  if (tab === 'profile') {
+    go('profile')
+  } else if (tab === 'audit') {
+    go('audit')
+  } else {
+    go('suggestions')
+  }
+}
 
 function go(next: View): void {
   const path = pathFor(next)
@@ -72,6 +99,9 @@ watch(
     if (view.value === 'audit' && auth.ready && !isAdmin()) {
       go('map')
     }
+    if (view.value === 'suggestions' && auth.ready && !auth.user) {
+      go('login')
+    }
     if (view.value === 'profile' && auth.ready && !auth.user) {
       go('login')
     }
@@ -96,10 +126,42 @@ watch(
         <button type="button" class="btn ghost small" @click="go('map')">На карту</button>
       </div>
     </header>
+    <ProfileTabs active="audit" @select="openAdminTab" />
     <AuditView />
   </section>
 
-  <ProfileView v-else-if="view === 'profile' && auth.user" @back="go('map')" />
+  <ProfileView
+    v-else-if="view === 'profile' && auth.user"
+    @back="go('map')"
+    @audit="go('audit')"
+    @suggestions="go('suggestions')"
+    @logout="signOut"
+  />
 
-  <MapView v-else @login="go('login')" @audit="go('audit')" @profile="go('profile')" @logout="signOut" />
+  <section v-else-if="view === 'suggestions' && auth.user" class="audit-page">
+    <header class="page-bar">
+      <button type="button" class="brand brand-button" @click="go('map')">
+        <span class="brand-mark" aria-hidden="true">R</span>
+        <span>
+          <strong>Relper</strong>
+          <small>Карта переезда</small>
+        </span>
+      </button>
+      <div class="page-actions">
+        <ThemeToggle />
+        <button type="button" class="btn ghost small" @click="go('map')">На карту</button>
+      </div>
+    </header>
+    <ProfileTabs active="suggestions" @select="openAdminTab" />
+    <SuggestionsView v-if="isAdmin()" @show="showSuggestionOnMap" />
+    <MySuggestionsView v-else />
+  </section>
+
+  <MapView
+    v-else
+    :preview="mapPreview"
+    @login="go('login')"
+    @profile="go('profile')"
+    @close-preview="clearMapPreview"
+  />
 </template>
