@@ -49,6 +49,26 @@ where id = $1
 	return &tag, nil
 }
 
+func (p *Pgx) List(ctx context.Context) ([]tag.Tag, error) {
+	query := `
+select id, name, slug, created_at
+from tags
+order by name, id
+`
+
+	rows, err := p.pool.Query(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByName[tag.Tag])
+	if err != nil {
+		return nil, err
+	}
+
+	return items, nil
+}
+
 func (p *Pgx) Create(ctx context.Context, input tags.CreateInput) (*tag.Tag, error) {
 	query := `
 insert into tags(name, slug)
@@ -128,6 +148,7 @@ func (p *Pgx) AddToPlace(ctx context.Context, placeID, tagID, userID uuid.UUID) 
 	query := `
 insert into places_tags(place_id, tag_id, user_id)
 values ($1, $2, $3)
+on conflict (place_id, tag_id, user_id) do nothing
 `
 
 	_, err := p.pool.Exec(ctx, query, placeID, tagID, userID)
@@ -142,4 +163,41 @@ where place_id = $1 and tag_id = $2
 
 	_, err := p.pool.Exec(ctx, query, placeID, tagID)
 	return err
+}
+
+func (p *Pgx) ListByPlaces(ctx context.Context, placeIDs []uuid.UUID) (map[uuid.UUID][]tag.Tag, error) {
+	result := make(map[uuid.UUID][]tag.Tag, len(placeIDs))
+	if len(placeIDs) == 0 {
+		return result, nil
+	}
+
+	query := `
+select distinct pt.place_id, t.id, t.name, t.slug, t.created_at
+from places_tags pt
+join tags t on t.id = pt.tag_id
+where pt.place_id = any($1)
+order by pt.place_id, t.name, t.id
+`
+
+	rows, err := p.pool.Query(ctx, query, placeIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			placeID uuid.UUID
+			t       tag.Tag
+		)
+		if err := rows.Scan(&placeID, &t.ID, &t.Name, &t.Slug, &t.CreatedAt); err != nil {
+			return nil, err
+		}
+		result[placeID] = append(result[placeID], t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return result, nil
 }

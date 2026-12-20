@@ -62,7 +62,9 @@ func main() {
 	auditService := auditsvc.NewAuditService(auditrepo.NewAuditRepo(pool))
 	userService := userservice.NewUserService(usersrepo.NewUsersRepo(pool), rolesrepo.NewRolesRepo(pool), auditService)
 	authService := auth.NewAuthService(userService, reftokrepo.NewRefreshTokenRepo(pool), cfg, auditService)
-	placeService := places.NewPlaceService(placesrepo.NewPlacesRepo(pool), locationService)
+	tagsRepository := tagsrepo.NewTagsRepo(pool)
+	tagService := tags.NewTagService(tagsRepository)
+	placeService := places.NewPlaceService(placesrepo.NewPlacesRepo(pool), locationService, tagsRepository)
 	tipService := tips.NewTipService(tipsrepo.NewTipsRepo(pool), placeService, locationService)
 	commentService := comments.NewCommmentService(commentsrepo.NewCommentsRepo(pool), placeService, tipService)
 	ratingService := ratings.NewRatingService(ratingsrepo.NewRatingsRepo(pool), placeService)
@@ -81,7 +83,7 @@ func main() {
 		Comments:    commentService,
 		Locations:   locationService,
 		Places:      placeService,
-		Tags:        tags.NewTagService(tagsrepo.NewTagsRepo(pool)),
+		Tags:        tagService,
 		Tasks:       tasks.NewTaskService(tasksrepo.NewTasksRepo(pool)),
 		Tips:        tipService,
 		Ratings:     ratingService,

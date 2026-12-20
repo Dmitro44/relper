@@ -6,6 +6,7 @@ import (
 	"github.com/Dmitro44/relper/internal/entities/coordinates"
 	"github.com/Dmitro44/relper/internal/entities/place"
 	"github.com/Dmitro44/relper/internal/entities/rating"
+	"github.com/Dmitro44/relper/internal/entities/tag"
 	"github.com/Dmitro44/relper/internal/handlers/dto"
 	"github.com/google/uuid"
 )
@@ -51,6 +52,30 @@ type DeletePlaceRequest struct {
 	ID uuid.UUID `path:"id"`
 }
 
+type AddPlaceTagRequest struct {
+	ID   uuid.UUID `path:"id"`
+	Body struct {
+		TagID uuid.UUID `json:"tag_id"`
+	}
+}
+
+type RemovePlaceTagRequest struct {
+	ID    uuid.UUID `path:"id"`
+	TagID uuid.UUID `path:"tag_id"`
+}
+
+type PlaceTagItem struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Slug string    `json:"slug"`
+}
+
+type PlaceTagsResponse struct {
+	Body struct {
+		Tags []PlaceTagItem `json:"tags"`
+	}
+}
+
 type PlaceItem struct {
 	ID          uuid.UUID               `json:"id"`
 	LocationID  uuid.UUID               `json:"location_id"`
@@ -61,6 +86,7 @@ type PlaceItem struct {
 	WebsiteURL  string                  `json:"website_url"`
 	Coordinates coordinates.Coordinates `json:"coordinates"`
 	Description string                  `json:"description"`
+	Tags        []PlaceTagItem          `json:"tags"`
 	CreatedAt   time.Time               `json:"created_at"`
 }
 
@@ -92,8 +118,22 @@ func toPlaceItem(p place.Place) PlaceItem {
 		WebsiteURL:  p.WebsiteURL,
 		Coordinates: p.Coordinates,
 		Description: p.Description,
+		Tags:        toTagItems(p.Tags),
 		CreatedAt:   p.CreatedAt,
 	}
+}
+
+func toTagItems(items []tag.Tag) []PlaceTagItem {
+	out := make([]PlaceTagItem, 0, len(items))
+	for _, item := range items {
+		out = append(out, PlaceTagItem{
+			ID:   item.ID,
+			Name: item.Name,
+			Slug: item.Slug,
+		})
+	}
+
+	return out
 }
 
 func toPlaceWithRatingItem(p place.WithRating) PlaceWithRatingItem {

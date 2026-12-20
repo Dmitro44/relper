@@ -9,12 +9,16 @@ import (
 	"github.com/Dmitro44/relper/internal/entities/location"
 	"github.com/Dmitro44/relper/internal/entities/place"
 	"github.com/Dmitro44/relper/internal/entities/rating"
+	"github.com/Dmitro44/relper/internal/entities/tag"
 	apperr "github.com/Dmitro44/relper/internal/errors"
 	placesrepo "github.com/Dmitro44/relper/internal/repositories/places"
+	tagsrepo "github.com/Dmitro44/relper/internal/repositories/tags"
 	"github.com/google/uuid"
 )
 
 type fakeRepository struct {
+	getByID              *place.Place
+	getByIDErr           error
 	getByIDWithRating    *placesrepo.PlaceWithRating
 	getByIDWithRatingErr error
 	list                 []placesrepo.PlaceWithRating
@@ -25,6 +29,12 @@ type fakeRepository struct {
 }
 
 func (f *fakeRepository) GetByID(ctx context.Context, id uuid.UUID) (*place.Place, error) {
+	if f.getByIDErr != nil {
+		return nil, f.getByIDErr
+	}
+	if f.getByID != nil {
+		return f.getByID, nil
+	}
 	return &place.Place{ID: id}, nil
 }
 
@@ -67,6 +77,52 @@ func (f *fakeLocationGetter) GetByID(ctx context.Context, id uuid.UUID) (*locati
 	return &location.Location{ID: id}, nil
 }
 
+type fakeTagRepository struct {
+	tagsByPlace map[uuid.UUID][]tag.Tag
+	listErr     error
+	listCalls   int
+	listedIDs   []uuid.UUID
+	getByIDErr  error
+	addErr      error
+	removeErr   error
+	addCalls    int
+	removeCalls int
+	lastPlaceID uuid.UUID
+	lastTagID   uuid.UUID
+	lastUserID  uuid.UUID
+}
+
+func (f *fakeTagRepository) GetByID(ctx context.Context, id uuid.UUID) (*tag.Tag, error) {
+	if f.getByIDErr != nil {
+		return nil, f.getByIDErr
+	}
+	return &tag.Tag{ID: id, Name: "tag-" + id.String()}, nil
+}
+
+func (f *fakeTagRepository) AddToPlace(ctx context.Context, placeID, tagID, userID uuid.UUID) error {
+	f.addCalls++
+	f.lastPlaceID = placeID
+	f.lastTagID = tagID
+	f.lastUserID = userID
+	return f.addErr
+}
+
+func (f *fakeTagRepository) RemoveFromPlace(ctx context.Context, placeID, tagID uuid.UUID) error {
+	f.removeCalls++
+	f.lastPlaceID = placeID
+	f.lastTagID = tagID
+	return f.removeErr
+}
+
+func (f *fakeTagRepository) ListByPlaces(ctx context.Context, placeIDs []uuid.UUID) (map[uuid.UUID][]tag.Tag, error) {
+	f.listCalls++
+	f.listedIDs = placeIDs
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	return f.tagsByPlace, nil
+}
+
 func assertErrorCode(t *testing.T, err error, want apperr.ErrorCode) {
 	t.Helper()
 
@@ -85,7 +141,7 @@ func TestListByLocation(t *testing.T) {
 	t.Run("location not found", func(t *testing.T) {
 		repo := &fakeRepository{}
 		locations := &fakeLocationGetter{err: apperr.NewNotFoundError("location not found")}
-		svc := NewPlaceService(repo, locations)
+		svc := NewPlaceService(repo, locations, &fakeTagRepository{})
 
 		_, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
 
@@ -97,7 +153,7 @@ func TestListByLocation(t *testing.T) {
 
 	t.Run("repository error", func(t *testing.T) {
 		repo := &fakeRepository{listErr: errors.New("boom")}
-		svc := NewPlaceService(repo, &fakeLocationGetter{})
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
 		_, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
 
@@ -115,7 +171,7 @@ func TestListByLocation(t *testing.T) {
 				RatingCounts: placesrepo.RatingCounts{AvgStars: 4.0, VotesCount: 1000, Recommend: 900, NotRecommend: 100},
 			},
 		}}
-		svc := NewPlaceService(repo, &fakeLocationGetter{})
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
 		items, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
 		if err != nil {
@@ -148,7 +204,7 @@ func TestListByLocation(t *testing.T) {
 				RatingCounts: placesrepo.RatingCounts{AvgStars: 5.0, VotesCount: 10, Recommend: 10, NotRecommend: 0},
 			},
 		}}
-		svc := NewPlaceService(repo, &fakeLocationGetter{})
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
 		items, err := svc.ListByLocation(context.Background(), locationID, "", SortAvgStars)
 		if err != nil {
@@ -164,7 +220,7 @@ func TestListByLocation(t *testing.T) {
 			{Place: place.Place{ID: uuid.New(), Name: "Zeta"}},
 			{Place: place.Place{ID: uuid.New(), Name: "Alpha"}},
 		}}
-		svc := NewPlaceService(repo, &fakeLocationGetter{})
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
 		items, err := svc.ListByLocation(context.Background(), locationID, "", SortName)
 		if err != nil {
@@ -177,7 +233,7 @@ func TestListByLocation(t *testing.T) {
 
 	t.Run("category forwarded", func(t *testing.T) {
 		repo := &fakeRepository{}
-		svc := NewPlaceService(repo, &fakeLocationGetter{})
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
 		_, err := svc.ListByLocation(context.Background(), locationID, "cafe", SortWilson)
 		if err != nil {
@@ -192,7 +248,7 @@ func TestListByLocation(t *testing.T) {
 	})
 
 	t.Run("empty result is non-nil", func(t *testing.T) {
-		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{})
+		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{}, &fakeTagRepository{})
 
 		items, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
 		if err != nil {
@@ -260,7 +316,7 @@ func TestListByLocationSort(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := NewPlaceService(&fakeRepository{list: tt.list}, &fakeLocationGetter{})
+			svc := NewPlaceService(&fakeRepository{list: tt.list}, &fakeLocationGetter{}, &fakeTagRepository{})
 
 			items, err := svc.ListByLocation(context.Background(), locationID, "", tt.key)
 			if err != nil {
@@ -279,7 +335,7 @@ func TestListByLocationSort(t *testing.T) {
 func TestGetByIDWithRating(t *testing.T) {
 	t.Run("not found", func(t *testing.T) {
 		repo := &fakeRepository{getByIDWithRatingErr: placesrepo.ErrNotFound}
-		svc := NewPlaceService(repo, &fakeLocationGetter{})
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
 		_, err := svc.GetByIDWithRating(context.Background(), uuid.New())
 
@@ -291,7 +347,7 @@ func TestGetByIDWithRating(t *testing.T) {
 			Place:        place.Place{ID: uuid.New(), Name: "Popular"},
 			RatingCounts: placesrepo.RatingCounts{AvgStars: 4.5, VotesCount: 100, Recommend: 10, NotRecommend: 0},
 		}}
-		svc := NewPlaceService(repo, &fakeLocationGetter{})
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{})
 
 		item, err := svc.GetByIDWithRating(context.Background(), uuid.New())
 		if err != nil {
@@ -305,5 +361,239 @@ func TestGetByIDWithRating(t *testing.T) {
 		if diff := item.Rating.Wilson - want; diff > 1e-9 || diff < -1e-9 {
 			t.Fatalf("expected wilson %v, got %v", want, item.Rating.Wilson)
 		}
+	})
+}
+
+func TestPlaceResponsesIncludeTags(t *testing.T) {
+	locationID := uuid.New()
+	tagA := tag.Tag{ID: uuid.New(), Name: "Кофе", Slug: "coffee"}
+
+	t.Run("list by location fetches tags once for all places", func(t *testing.T) {
+		firstID, secondID := uuid.New(), uuid.New()
+		repo := &fakeRepository{list: []placesrepo.PlaceWithRating{
+			{Place: place.Place{ID: firstID, Name: "First"}},
+			{Place: place.Place{ID: secondID, Name: "Second"}},
+		}}
+		tags := &fakeTagRepository{tagsByPlace: map[uuid.UUID][]tag.Tag{
+			firstID:  {tagA},
+			secondID: nil,
+		}}
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, tags)
+
+		items, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if tags.listCalls != 1 {
+			t.Fatalf("expected 1 ListByPlaces call, got %d", tags.listCalls)
+		}
+		if len(tags.listedIDs) != 2 {
+			t.Fatalf("expected 2 place ids, got %d", len(tags.listedIDs))
+		}
+		found := false
+		for _, item := range items {
+			if item.ID == firstID {
+				found = true
+				if len(item.Tags) != 1 || item.Tags[0].ID != tagA.ID {
+					t.Fatalf("unexpected tags: %+v", item.Tags)
+				}
+			}
+			if item.ID == secondID && item.Tags == nil {
+				t.Fatal("expected non-nil empty tags slice")
+			}
+		}
+		if !found {
+			t.Fatal("first place not found in result")
+		}
+	})
+
+	t.Run("get by id with rating", func(t *testing.T) {
+		placeID := uuid.New()
+		repo := &fakeRepository{getByIDWithRating: &placesrepo.PlaceWithRating{
+			Place: place.Place{ID: placeID, Name: "Popular"},
+		}}
+		tags := &fakeTagRepository{tagsByPlace: map[uuid.UUID][]tag.Tag{placeID: {tagA}}}
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, tags)
+
+		item, err := svc.GetByIDWithRating(context.Background(), placeID)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(item.Tags) != 1 || item.Tags[0].Name != "Кофе" {
+			t.Fatalf("unexpected tags: %+v", item.Tags)
+		}
+	})
+
+	t.Run("get by id", func(t *testing.T) {
+		placeID := uuid.New()
+		repo := &fakeRepository{getByID: &place.Place{ID: placeID, Name: "Cafe"}}
+		tags := &fakeTagRepository{tagsByPlace: map[uuid.UUID][]tag.Tag{placeID: {tagA}}}
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, tags)
+
+		item, err := svc.GetByID(context.Background(), placeID)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(item.Tags) != 1 || item.Tags[0].ID != tagA.ID {
+			t.Fatalf("unexpected tags: %+v", item.Tags)
+		}
+	})
+
+	t.Run("update returns tags", func(t *testing.T) {
+		placeID := uuid.New()
+		tags := &fakeTagRepository{tagsByPlace: map[uuid.UUID][]tag.Tag{placeID: {tagA}}}
+		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{}, tags)
+
+		item, err := svc.Update(context.Background(), placeID, UpdateInput{})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(item.Tags) != 1 || item.Tags[0].Slug != "coffee" {
+			t.Fatalf("unexpected tags: %+v", item.Tags)
+		}
+	})
+
+	t.Run("create returns empty tags", func(t *testing.T) {
+		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{}, &fakeTagRepository{})
+
+		item, err := svc.Create(context.Background(), CreateInput{LocationID: uuid.New(), Name: "New", Category: "food"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if item.Tags == nil || len(item.Tags) != 0 {
+			t.Fatalf("expected non-nil empty tags, got %+v", item.Tags)
+		}
+	})
+
+	t.Run("list tags error", func(t *testing.T) {
+		repo := &fakeRepository{list: []placesrepo.PlaceWithRating{{Place: place.Place{ID: uuid.New()}}}}
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, &fakeTagRepository{listErr: errors.New("boom")})
+
+		_, err := svc.ListByLocation(context.Background(), locationID, "", SortWilson)
+
+		assertErrorCode(t, err, apperr.ErrorCodeInternal)
+	})
+}
+
+func TestAddTag(t *testing.T) {
+	placeID, tagID, userID := uuid.New(), uuid.New(), uuid.New()
+
+	t.Run("place not found", func(t *testing.T) {
+		repo := &fakeRepository{getByIDErr: placesrepo.ErrNotFound}
+		tags := &fakeTagRepository{}
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, tags)
+
+		_, err := svc.AddTag(context.Background(), placeID, tagID, userID)
+
+		assertErrorCode(t, err, apperr.ErrorCodeNotFound)
+		if tags.addCalls != 0 {
+			t.Fatal("expected no AddToPlace call")
+		}
+	})
+
+	t.Run("tag not found", func(t *testing.T) {
+		repo := &fakeRepository{}
+		tags := &fakeTagRepository{getByIDErr: tagsrepo.ErrNotFound}
+		svc := NewPlaceService(repo, &fakeLocationGetter{}, tags)
+
+		_, err := svc.AddTag(context.Background(), placeID, tagID, userID)
+
+		assertErrorCode(t, err, apperr.ErrorCodeNotFound)
+		if tags.addCalls != 0 {
+			t.Fatal("expected no AddToPlace call")
+		}
+	})
+
+	t.Run("adds tag for current user and returns place tags", func(t *testing.T) {
+		tagA := tag.Tag{ID: tagID, Name: "Кофе", Slug: "coffee"}
+		tags := &fakeTagRepository{tagsByPlace: map[uuid.UUID][]tag.Tag{placeID: {tagA}}}
+		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{}, tags)
+
+		got, err := svc.AddTag(context.Background(), placeID, tagID, userID)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if tags.addCalls != 1 || tags.lastPlaceID != placeID || tags.lastTagID != tagID || tags.lastUserID != userID {
+			t.Fatalf("unexpected AddToPlace args: calls=%d place=%s tag=%s user=%s", tags.addCalls, tags.lastPlaceID, tags.lastTagID, tags.lastUserID)
+		}
+		if len(got) != 1 || got[0].ID != tagID {
+			t.Fatalf("unexpected tags: %+v", got)
+		}
+	})
+
+	t.Run("repeat attach is idempotent", func(t *testing.T) {
+		tags := &fakeTagRepository{}
+		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{}, tags)
+
+		if _, err := svc.AddTag(context.Background(), placeID, tagID, userID); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if _, err := svc.AddTag(context.Background(), placeID, tagID, userID); err != nil {
+			t.Fatalf("unexpected error on repeat: %v", err)
+		}
+		if tags.addCalls != 2 {
+			t.Fatalf("expected 2 AddToPlace calls, got %d", tags.addCalls)
+		}
+	})
+
+	t.Run("add failure", func(t *testing.T) {
+		tags := &fakeTagRepository{addErr: errors.New("boom")}
+		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{}, tags)
+
+		_, err := svc.AddTag(context.Background(), placeID, tagID, userID)
+
+		assertErrorCode(t, err, apperr.ErrorCodeInternal)
+	})
+}
+
+func TestRemoveTag(t *testing.T) {
+	placeID, tagID := uuid.New(), uuid.New()
+
+	t.Run("place not found", func(t *testing.T) {
+		tags := &fakeTagRepository{}
+		svc := NewPlaceService(&fakeRepository{getByIDErr: placesrepo.ErrNotFound}, &fakeLocationGetter{}, tags)
+
+		err := svc.RemoveTag(context.Background(), placeID, tagID)
+
+		assertErrorCode(t, err, apperr.ErrorCodeNotFound)
+		if tags.removeCalls != 0 {
+			t.Fatal("expected no RemoveFromPlace call")
+		}
+	})
+
+	t.Run("tag not found", func(t *testing.T) {
+		tags := &fakeTagRepository{getByIDErr: tagsrepo.ErrNotFound}
+		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{}, tags)
+
+		err := svc.RemoveTag(context.Background(), placeID, tagID)
+
+		assertErrorCode(t, err, apperr.ErrorCodeNotFound)
+		if tags.removeCalls != 0 {
+			t.Fatal("expected no RemoveFromPlace call")
+		}
+	})
+
+	t.Run("idempotent", func(t *testing.T) {
+		tags := &fakeTagRepository{}
+		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{}, tags)
+
+		if err := svc.RemoveTag(context.Background(), placeID, tagID); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if err := svc.RemoveTag(context.Background(), placeID, tagID); err != nil {
+			t.Fatalf("unexpected error on second remove: %v", err)
+		}
+		if tags.removeCalls != 2 || tags.lastPlaceID != placeID || tags.lastTagID != tagID {
+			t.Fatalf("unexpected RemoveFromPlace calls: %d place=%s tag=%s", tags.removeCalls, tags.lastPlaceID, tags.lastTagID)
+		}
+	})
+
+	t.Run("remove failure", func(t *testing.T) {
+		tags := &fakeTagRepository{removeErr: errors.New("boom")}
+		svc := NewPlaceService(&fakeRepository{}, &fakeLocationGetter{}, tags)
+
+		err := svc.RemoveTag(context.Background(), placeID, tagID)
+
+		assertErrorCode(t, err, apperr.ErrorCodeInternal)
 	})
 }

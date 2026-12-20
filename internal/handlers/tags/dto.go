@@ -26,6 +26,8 @@ type GetTagRequest struct {
 	ID uuid.UUID `path:"id"`
 }
 
+type ListTagsRequest struct{}
+
 type DeleteTagRequest struct {
 	ID uuid.UUID `path:"id"`
 }
@@ -41,6 +43,10 @@ type TagResponse struct {
 	Body TagItem
 }
 
+type TagsResponse struct {
+	Body []TagItem
+}
+
 func toTagItem(t tag.Tag) TagItem {
 	return TagItem{
 		ID:        t.ID,
@@ -48,4 +54,13 @@ func toTagItem(t tag.Tag) TagItem {
 		Slug:      t.Slug,
 		CreatedAt: t.CreatedAt,
 	}
+}
+
+func toTagItems(items []tag.Tag) []TagItem {
+	out := make([]TagItem, 0, len(items))
+	for _, item := range items {
+		out = append(out, toTagItem(item))
+	}
+
+	return out
 }
