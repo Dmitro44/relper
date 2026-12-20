@@ -6,7 +6,7 @@ import {
   placeCategoryLabels,
   tipCategoryLabels,
 } from '../labels'
-import type { Comment, LikeSummary, Place, Tip } from '../types'
+import type { Comment, LikeSummary, Place, PlaceTag, Tag, Tip } from '../types'
 
 const props = defineProps<{
   place: Place
@@ -21,6 +21,10 @@ const props = defineProps<{
   viewerId: string | null
   likeTipAction: (id: string, liked: boolean) => Promise<void>
   likeCommentAction: (id: string, liked: boolean) => Promise<void>
+  allTags: Tag[]
+  addTagAction: (tagId: string) => Promise<void>
+  removeTagAction: (tagId: string) => Promise<void>
+  createTagAction: (input: { name: string; slug: string }) => Promise<Tag>
 }>()
 
 type Tab = 'main' | 'tips' | 'reviews'
@@ -41,6 +45,18 @@ const commentBusy = ref(false)
 const commentError = ref('')
 const likeBusy = ref<Record<string, boolean>>({})
 const likeError = ref('')
+const tagBusy = ref(false)
+const tagError = ref('')
+const tagFormOpen = ref(false)
+const selectedTagId = ref('')
+const newTagMode = ref(false)
+const newTagName = ref('')
+const newTagSlug = ref('')
+
+const placeTags = computed(() => props.place.tags ?? [])
+const availableTags = computed(() =>
+  props.allTags.filter((item) => !placeTags.value.some((placeTag) => placeTag.id === item.id)),
+)
 
 const filledStars = computed(() => {
   if (hoveredStar.value) {
@@ -53,6 +69,12 @@ watch(
   () => props.place.id,
   () => {
     activeTab.value = 'main'
+    tagFormOpen.value = false
+    newTagMode.value = false
+    selectedTagId.value = ''
+    newTagName.value = ''
+    newTagSlug.value = ''
+    tagError.value = ''
   },
 )
 
@@ -109,6 +131,79 @@ async function submitComment(): Promise<void> {
     commentError.value = error instanceof Error ? error.message : 'Не удалось отправить отзыв'
   } finally {
     commentBusy.value = false
+  }
+}
+
+async function removeTag(tag: PlaceTag): Promise<void> {
+  if (tagBusy.value) {
+    return
+  }
+
+  tagBusy.value = true
+  tagError.value = ''
+  try {
+    await props.removeTagAction(tag.id)
+  } catch (error) {
+    tagError.value = error instanceof Error ? error.message : 'Не удалось убрать тег'
+  } finally {
+    tagBusy.value = false
+  }
+}
+
+async function addSelectedTag(): Promise<void> {
+  if (!selectedTagId.value) {
+    tagError.value = 'Выберите тег'
+    return
+  }
+  if (tagBusy.value) {
+    return
+  }
+
+  tagBusy.value = true
+  tagError.value = ''
+  try {
+    await props.addTagAction(selectedTagId.value)
+    selectedTagId.value = ''
+    tagFormOpen.value = false
+  } catch (error) {
+    tagError.value = error instanceof Error ? error.message : 'Не удалось добавить тег'
+  } finally {
+    tagBusy.value = false
+  }
+}
+
+async function createAndAddTag(): Promise<void> {
+  const name = newTagName.value.trim()
+  const slug = newTagSlug.value.trim()
+  if (!name) {
+    tagError.value = 'Введите название тега'
+    return
+  }
+  if (!slug) {
+    tagError.value = 'Введите slug тега'
+    return
+  }
+  if (!/^[a-z0-9-]+$/.test(slug)) {
+    tagError.value = 'Slug: только строчные латинские буквы, цифры и дефис'
+    return
+  }
+  if (tagBusy.value) {
+    return
+  }
+
+  tagBusy.value = true
+  tagError.value = ''
+  try {
+    const created = await props.createTagAction({ name, slug })
+    await props.addTagAction(created.id)
+    newTagName.value = ''
+    newTagSlug.value = ''
+    newTagMode.value = false
+    tagFormOpen.value = false
+  } catch (error) {
+    tagError.value = error instanceof Error ? error.message : 'Не удалось создать тег'
+  } finally {
+    tagBusy.value = false
   }
 }
 
@@ -235,6 +330,88 @@ async function toggleCommentLike(comment: Comment): Promise<void> {
             <dd>{{ place.rating.votes_count ? votesLabel(place.rating.votes_count) : 'Пока нет' }}</dd>
           </div>
         </dl>
+
+        <div class="place-tags">
+          <div class="place-tags-head">
+            <span class="place-tags-title">Теги</span>
+            <button
+              v-if="authed"
+              type="button"
+              class="link"
+              @click="tagFormOpen = !tagFormOpen"
+            >
+              {{ tagFormOpen ? 'Скрыть' : '+ Добавить тег' }}
+            </button>
+          </div>
+          <div v-if="placeTags.length" class="tag-chips">
+            <span v-for="item in placeTags" :key="item.id" class="tag-chip">
+              {{ item.name }}
+              <button
+                v-if="authed"
+                type="button"
+                class="tag-remove"
+                :disabled="tagBusy"
+                :aria-label="`Убрать тег ${item.name}`"
+                title="Убрать тег"
+                @click="removeTag(item)"
+              >
+                ×
+              </button>
+            </span>
+          </div>
+          <p v-else class="muted tag-empty">Тегов пока нет.</p>
+          <div v-if="authed && tagFormOpen" class="tag-add">
+            <div v-if="!newTagMode" class="tag-pick-row">
+              <label class="field tag-select">
+                <span>Добавить существующий тег</span>
+                <select v-model="selectedTagId" :disabled="tagBusy || !availableTags.length">
+                  <option value="">
+                    {{ availableTags.length ? 'Выберите тег' : 'Все теги уже добавлены' }}
+                  </option>
+                  <option v-for="item in availableTags" :key="item.id" :value="item.id">
+                    {{ item.name }}
+                  </option>
+                </select>
+              </label>
+              <button
+                type="button"
+                class="btn small"
+                :disabled="tagBusy || !selectedTagId"
+                @click="addSelectedTag"
+              >
+                Добавить
+              </button>
+            </div>
+            <button type="button" class="link" @click="newTagMode = !newTagMode">
+              {{ newTagMode ? 'Выбрать существующий' : 'Создать новый тег' }}
+            </button>
+            <form v-if="newTagMode" class="tag-create" @submit.prevent="createAndAddTag">
+              <label class="field">
+                <span>Название</span>
+                <input
+                  v-model="newTagName"
+                  maxlength="60"
+                  placeholder="Например, Кофе"
+                  :disabled="tagBusy"
+                />
+              </label>
+              <label class="field">
+                <span>Slug</span>
+                <input
+                  v-model="newTagSlug"
+                  maxlength="60"
+                  placeholder="coffee"
+                  pattern="^[a-z0-9-]+$"
+                  :disabled="tagBusy"
+                />
+              </label>
+              <button type="submit" class="btn primary small" :disabled="tagBusy">
+                {{ tagBusy ? 'Сохранение…' : 'Создать и добавить' }}
+              </button>
+            </form>
+          </div>
+          <p v-if="tagError" class="form-error" role="alert">{{ tagError }}</p>
+        </div>
 
         <div v-if="authed" class="rating-control">
           <span>Ваша оценка</span>

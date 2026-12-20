@@ -4,7 +4,7 @@ import { api } from '../api/client'
 import { errorMessage } from '../api/error'
 import { auth } from '../auth'
 import { label, placeCategories, placeCategoryLabels } from '../labels'
-import type { Comment, LikeSummary, Location, Place, Suggestion, SuggestionInput, Tip, TipInput } from '../types'
+import type { Comment, LikeSummary, Location, Place, PlaceTag, Suggestion, SuggestionInput, Tag, Tip, TipInput } from '../types'
 import MapCanvas from './MapCanvas.vue'
 import PlacePopup from './PlacePopup.vue'
 import SuggestPlaceForm from './SuggestPlaceForm.vue'
@@ -27,6 +27,7 @@ const selectedLocationId = ref('')
 const places = ref<Place[]>([])
 const selectedPlaceId = ref<string | null>(null)
 const place = ref<Place | null>(null)
+const allTags = ref<Tag[]>([])
 const comments = ref<Comment[]>([])
 const tips = ref<Tip[]>([])
 const category = ref('')
@@ -168,6 +169,16 @@ async function loadPlaces(): Promise<void> {
   }
 }
 
+async function loadTags(): Promise<void> {
+  const { data, error: requestError } = await api.GET('/tags')
+  if (requestError || !data) {
+    allTags.value = []
+    return
+  }
+
+  allTags.value = data
+}
+
 async function loadPlace(id: string): Promise<void> {
   error.value = ''
 
@@ -303,6 +314,65 @@ async function rate(stars: number): Promise<void> {
   await Promise.all([loadPlace(id), loadPlaces()])
 }
 
+function setPlaceTags(id: string, tags: PlaceTag[]): void {
+  if (place.value?.id === id) {
+    place.value = { ...place.value, tags }
+  }
+  places.value = places.value.map((item) => (item.id === id ? { ...item, tags } : item))
+}
+
+async function addPlaceTag(tagId: string): Promise<void> {
+  if (!place.value) {
+    return
+  }
+
+  const id = place.value.id
+  const { data, error: requestError } = await api.POST('/places/{id}/tags', {
+    params: { path: { id } },
+    body: { tag_id: tagId },
+  })
+  if (requestError) {
+    throw new Error(errorMessage(requestError))
+  }
+
+  if (data?.tags) {
+    setPlaceTags(id, data.tags)
+  } else {
+    await loadPlace(id)
+  }
+}
+
+async function removePlaceTag(tagId: string): Promise<void> {
+  if (!place.value) {
+    return
+  }
+
+  const id = place.value.id
+  const { error: requestError } = await api.DELETE('/places/{id}/tags/{tag_id}', {
+    params: { path: { id, tag_id: tagId } },
+  })
+  if (requestError) {
+    throw new Error(errorMessage(requestError))
+  }
+
+  setPlaceTags(
+    id,
+    (place.value.tags ?? []).filter((item) => item.id !== tagId),
+  )
+}
+
+async function createTag(input: { name: string; slug: string }): Promise<Tag> {
+  const { data, error: requestError } = await api.POST('/tags', { body: input })
+  if (requestError || !data) {
+    throw new Error(errorMessage(requestError))
+  }
+
+  allTags.value = [...allTags.value.filter((item) => item.id !== data.id), data].sort((a, b) =>
+    a.name.localeCompare(b.name, 'ru'),
+  )
+  return data
+}
+
 async function addComment(content: string): Promise<void> {
   if (!place.value) {
     return
@@ -427,7 +497,10 @@ watch(filteredPlaces, (current) => {
   }
 })
 
-onMounted(loadLocations)
+onMounted(() => {
+  void loadTags()
+  void loadLocations()
+})
 </script>
 
 <template>
@@ -588,6 +661,10 @@ onMounted(loadLocations)
         :viewer-id="auth.user?.id ?? null"
         :like-tip-action="likeTip"
         :like-comment-action="likeComment"
+        :all-tags="allTags"
+        :add-tag-action="addPlaceTag"
+        :remove-tag-action="removePlaceTag"
+        :create-tag-action="createTag"
         @add-tip="tipComposerOpen = true"
         @tab-change="tipComposerOpen = false"
         @close="closePlace"
