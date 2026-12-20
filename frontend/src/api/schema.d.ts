@@ -1836,6 +1836,7 @@ export interface operations {
         parameters: {
             query?: {
                 category?: string;
+                tag?: string;
                 sort?: "wilson" | "avg_stars" | "votes_count" | "name";
             };
             header?: never;

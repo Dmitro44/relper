@@ -69,9 +69,12 @@ const filteredPlaces = computed(() => {
   }
 
   return places.value.filter((item) =>
-    [item.name, item.address, item.description].some((value) =>
-      value?.toLocaleLowerCase('ru').includes(query),
-    ),
+    [
+      item.name,
+      item.address,
+      item.description,
+      ...(item.tags ?? []).map((entry) => entry.name),
+    ].some((value) => value?.toLocaleLowerCase('ru').includes(query)),
   )
 })
 const popupStyle = computed<Record<string, string> | undefined>(() => {
@@ -549,7 +552,7 @@ onMounted(() => {
         <input
           v-model="search"
           type="search"
-          placeholder="Название, адрес или описание"
+          placeholder="Название, адрес или тег"
           aria-label="Поиск мест"
         />
       </label>
@@ -596,7 +599,7 @@ onMounted(() => {
       <div v-if="loadingLocations || loadingPlaces" class="state">Загрузка мест…</div>
       <div v-else-if="!locations.length" class="state">Пока нет локаций.</div>
       <div v-else-if="!filteredPlaces.length" class="state">
-        {{ search ? 'Ничего не найдено.' : 'В этой локации пока нет мест.' }}
+        {{ search || category ? 'Ничего не найдено.' : 'В этой локации пока нет мест.' }}
       </div>
       <ul v-else class="place-list sidebar-list">
         <li v-for="item in filteredPlaces" :key="item.id">
@@ -609,7 +612,16 @@ onMounted(() => {
           >
             <span class="place-row-main">
               <strong>{{ item.name }}</strong>
-              <span class="muted">{{ label(placeCategoryLabels, item.category) }}</span>
+              <span class="place-row-meta">
+                <span class="muted">{{ label(placeCategoryLabels, item.category) }}</span>
+                <span
+                  v-for="placeTag in item.tags ?? []"
+                  :key="placeTag.id"
+                  class="badge place-row-tag"
+                >
+                  {{ placeTag.name }}
+                </span>
+              </span>
             </span>
             <span class="rating-inline">
               {{ item.rating.votes_count ? item.rating.avg_stars.toFixed(1) : '—' }}

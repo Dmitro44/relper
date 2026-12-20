@@ -945,6 +945,20 @@ textarea::placeholder {
   font-size: 0.75rem;
 }
 
+.place-row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.place-row-tag {
+  padding: 1px 6px;
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
 .rating-inline {
   flex: none;
   color: var(--muted);
