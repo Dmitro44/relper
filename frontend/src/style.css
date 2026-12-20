@@ -771,6 +771,21 @@ textarea::placeholder {
   font-size: 0.85rem;
 }
 
+.btn.tag-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+}
+
+.btn.tag-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.tag-mode-toggle {
+  justify-self: start;
+}
+
 .btn:disabled {
   cursor: not-allowed;
   opacity: 0.55;
