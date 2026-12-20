@@ -19,7 +19,16 @@ func NewTagHandler(svc *tagsvc.TagService) *TagHandler {
 	}
 }
 
-func (h *TagHandler) Register(public, admin huma.API) {
+func (h *TagHandler) Register(public, protected, admin huma.API) {
+	huma.Register(public, huma.Operation{
+		OperationID:   "list-tags",
+		Method:        http.MethodGet,
+		Path:          "/tags",
+		Summary:       "List tags",
+		Tags:          []string{"Tags"},
+		DefaultStatus: http.StatusOK,
+	}, h.HandleList)
+
 	huma.Register(public, huma.Operation{
 		OperationID:   "get-tag",
 		Method:        http.MethodGet,
@@ -29,7 +38,7 @@ func (h *TagHandler) Register(public, admin huma.API) {
 		DefaultStatus: http.StatusOK,
 	}, h.HandleGetByID)
 
-	huma.Register(admin, huma.Operation{
+	huma.Register(protected, huma.Operation{
 		OperationID:   "create-tag",
 		Method:        http.MethodPost,
 		Path:          "/tags",
@@ -57,6 +66,15 @@ func (h *TagHandler) Register(public, admin huma.API) {
 	}, h.HandleDelete)
 }
 
+func (h *TagHandler) HandleList(ctx context.Context, in *ListTagsRequest) (*TagsResponse, error) {
+	items, err := h.svc.List(ctx)
+	if err != nil {
+		return nil, httperr.Map(err)
+	}
+
+	return &TagsResponse{Body: toTagItems(items)}, nil
+}
+
 func (h *TagHandler) HandleGetByID(ctx context.Context, in *GetTagRequest) (*TagResponse, error) {
 	t, err := h.svc.GetByID(ctx, in.ID)
 	if err != nil {
@@ -69,7 +87,6 @@ func (h *TagHandler) HandleGetByID(ctx context.Context, in *GetTagRequest) (*Tag
 func (h *TagHandler) HandleCreate(ctx context.Context, in *CreateTagRequest) (*TagResponse, error) {
 	t, err := h.svc.Create(ctx, tagsvc.CreateInput{
 		Name: in.Body.Name,
-		Slug: in.Body.Slug,
 	})
 	if err != nil {
 		return nil, httperr.Map(err)
@@ -81,7 +98,6 @@ func (h *TagHandler) HandleCreate(ctx context.Context, in *CreateTagRequest) (*T
 func (h *TagHandler) HandleUpdate(ctx context.Context, in *UpdateTagRequest) (*TagResponse, error) {
 	t, err := h.svc.Update(ctx, in.ID, tagsvc.UpdateInput{
 		Name: in.Body.Name,
-		Slug: in.Body.Slug,
 	})
 	if err != nil {
 		return nil, httperr.Map(err)

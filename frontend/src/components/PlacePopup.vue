@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import {
   formatDate,
   label,
   placeCategoryLabels,
   tipCategoryLabels,
 } from '../labels'
-import type { Comment, LikeSummary, Place, Tip } from '../types'
+import type { Comment, LikeSummary, Place, PlaceTag, Tag, Tip } from '../types'
 
 const props = defineProps<{
   place: Place
@@ -21,6 +21,10 @@ const props = defineProps<{
   viewerId: string | null
   likeTipAction: (id: string, liked: boolean) => Promise<void>
   likeCommentAction: (id: string, liked: boolean) => Promise<void>
+  allTags: Tag[]
+  addTagAction: (tagId: string) => Promise<void>
+  removeTagAction: (tagId: string) => Promise<void>
+  createTagAction: (input: { name: string }) => Promise<Tag>
 }>()
 
 type Tab = 'main' | 'tips' | 'reviews'
@@ -41,6 +45,33 @@ const commentBusy = ref(false)
 const commentError = ref('')
 const likeBusy = ref<Record<string, boolean>>({})
 const likeError = ref('')
+const tagBusy = ref(false)
+const tagError = ref('')
+const tagFormOpen = ref(false)
+const tagQuery = ref('')
+const tagActiveIndex = ref(-1)
+const tagInput = ref<HTMLInputElement | null>(null)
+const tagPanel = ref<HTMLElement | null>(null)
+
+const placeTags = computed(() => props.place.tags ?? [])
+const availableTags = computed(() =>
+  props.allTags.filter((item) => !placeTags.value.some((placeTag) => placeTag.id === item.id)),
+)
+const filteredAvailableTags = computed(() => {
+  const query = tagQuery.value.trim().toLocaleLowerCase('ru')
+  if (!query) {
+    return availableTags.value
+  }
+  return availableTags.value.filter((item) => item.name.toLocaleLowerCase('ru').includes(query))
+})
+const tagListVisible = computed(() => availableTags.value.length > 0)
+const tagQueryName = computed(() =>
+  tagQuery.value
+    .trim()
+    .replace(/^#+/, '')
+    .trim()
+    .toLocaleLowerCase('ru'),
+)
 
 const filledStars = computed(() => {
   if (hoveredStar.value) {
@@ -53,6 +84,10 @@ watch(
   () => props.place.id,
   () => {
     activeTab.value = 'main'
+    tagFormOpen.value = false
+    tagQuery.value = ''
+    tagActiveIndex.value = -1
+    tagError.value = ''
   },
 )
 
@@ -109,6 +144,121 @@ async function submitComment(): Promise<void> {
     commentError.value = error instanceof Error ? error.message : 'Не удалось отправить отзыв'
   } finally {
     commentBusy.value = false
+  }
+}
+
+async function removeTag(tag: PlaceTag): Promise<void> {
+  if (tagBusy.value) {
+    return
+  }
+
+  tagBusy.value = true
+  tagError.value = ''
+  try {
+    await props.removeTagAction(tag.id)
+  } catch (error) {
+    tagError.value = error instanceof Error ? error.message : 'Не удалось убрать тег'
+  } finally {
+    tagBusy.value = false
+  }
+}
+
+function toggleTagForm(): void {
+  tagFormOpen.value = !tagFormOpen.value
+  tagError.value = ''
+  tagQuery.value = ''
+  tagActiveIndex.value = -1
+  if (tagFormOpen.value) {
+    void nextTick(() => {
+      tagPanel.value?.scrollIntoView({ block: 'nearest' })
+      tagInput.value?.focus({ preventScroll: true })
+    })
+  }
+}
+
+function onTagQueryInput(): void {
+  tagActiveIndex.value = -1
+}
+
+function moveTagActive(delta: number): void {
+  const count = filteredAvailableTags.value.length
+  if (!count) {
+    return
+  }
+  if (tagActiveIndex.value < 0) {
+    tagActiveIndex.value = delta > 0 ? 0 : count - 1
+    return
+  }
+  tagActiveIndex.value = (tagActiveIndex.value + delta + count) % count
+}
+
+function onTagInputKeydown(event: KeyboardEvent): void {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    moveTagActive(1)
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    moveTagActive(-1)
+  } else if (event.key === 'Enter') {
+    const active = filteredAvailableTags.value[tagActiveIndex.value] ?? filteredAvailableTags.value[0]
+    if (active) {
+      event.preventDefault()
+      void addExistingTag(active)
+    }
+  } else if (event.key === 'Escape') {
+    if (tagActiveIndex.value >= 0) {
+      tagActiveIndex.value = -1
+    } else {
+      tagFormOpen.value = false
+    }
+  }
+}
+
+async function addExistingTag(item: Tag): Promise<void> {
+  if (tagBusy.value) {
+    return
+  }
+
+  tagBusy.value = true
+  tagError.value = ''
+  try {
+    await props.addTagAction(item.id)
+    tagQuery.value = ''
+    tagActiveIndex.value = -1
+    tagFormOpen.value = false
+  } catch (error) {
+    tagError.value = error instanceof Error ? error.message : 'Не удалось добавить тег'
+  } finally {
+    tagBusy.value = false
+  }
+}
+
+async function createAndAddTagByName(rawName: string): Promise<void> {
+  const name = rawName.trim().replace(/^#+/, '').trim()
+  if (!name) {
+    tagError.value = 'Введите название тега'
+    return
+  }
+  if (!/^[\p{L}\p{N}_-]+$/u.test(name)) {
+    tagError.value = 'Тег: буквы, цифры, _ или - без пробелов'
+    return
+  }
+  if (tagBusy.value) {
+    return
+  }
+
+  tagBusy.value = true
+  tagError.value = ''
+  try {
+    const created = await props.createTagAction({ name })
+    await props.addTagAction(created.id)
+    tagQuery.value = ''
+    tagActiveIndex.value = -1
+    tagFormOpen.value = false
+  } catch (error) {
+    tagError.value = error instanceof Error ? error.message : 'Не удалось создать тег'
+  } finally {
+    tagBusy.value = false
   }
 }
 
@@ -235,6 +385,106 @@ async function toggleCommentLike(comment: Comment): Promise<void> {
             <dd>{{ place.rating.votes_count ? votesLabel(place.rating.votes_count) : 'Пока нет' }}</dd>
           </div>
         </dl>
+
+        <div class="place-tags">
+          <div class="place-tags-head">
+            <span class="place-tags-title">Теги</span>
+            <button
+              v-if="authed"
+              type="button"
+              class="tag-plus"
+              :aria-expanded="tagFormOpen"
+              aria-controls="tag-add-panel"
+              :aria-label="tagFormOpen ? 'Скрыть добавление тега' : 'Добавить тег'"
+              :title="tagFormOpen ? 'Скрыть добавление тега' : 'Добавить тег'"
+              @click="toggleTagForm"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+          <div v-if="placeTags.length" class="tag-chips">
+            <span v-for="item in placeTags" :key="item.id" class="tag-chip">
+              {{ item.name }}
+              <button
+                v-if="authed"
+                type="button"
+                class="tag-remove"
+                :disabled="tagBusy"
+                :aria-label="`Убрать тег ${item.name}`"
+                title="Убрать тег"
+                @click="removeTag(item)"
+              >
+                ×
+              </button>
+            </span>
+          </div>
+          <div v-if="authed && tagFormOpen" id="tag-add-panel" ref="tagPanel" class="tag-add">
+            <div class="tag-search">
+              <label class="field">
+                <span>Найти тег</span>
+                <input
+                  ref="tagInput"
+                  v-model="tagQuery"
+                  type="text"
+                  role="combobox"
+                  autocomplete="off"
+                  aria-autocomplete="list"
+                  :aria-expanded="tagListVisible"
+                  aria-controls="tag-options"
+                  :aria-activedescendant="
+                    tagActiveIndex >= 0 && filteredAvailableTags[tagActiveIndex]
+                      ? `tag-option-${filteredAvailableTags[tagActiveIndex].id}`
+                      : undefined
+                  "
+                  :placeholder="availableTags.length ? 'Начните вводить название' : 'Все теги уже добавлены'"
+                  :disabled="tagBusy || !availableTags.length"
+                  @input="onTagQueryInput"
+                  @keydown="onTagInputKeydown"
+                />
+              </label>
+              <ul
+                v-if="tagListVisible"
+                id="tag-options"
+                class="tag-options"
+                role="listbox"
+                aria-label="Существующие теги"
+              >
+                <li v-if="!filteredAvailableTags.length" class="tag-options-empty">
+                  <span class="muted">Ничего не найдено</span>
+                  <button
+                    v-if="tagQueryName"
+                    type="button"
+                    class="btn tag-btn tag-create-option"
+                    :disabled="tagBusy"
+                    @click="createAndAddTagByName(tagQuery)"
+                  >
+                    Добавить тег «{{ tagQueryName }}»
+                  </button>
+                </li>
+                <template v-else>
+                  <li v-for="(item, index) in filteredAvailableTags" :key="item.id">
+                    <button
+                      :id="`tag-option-${item.id}`"
+                      type="button"
+                      class="tag-option"
+                      :class="{ active: index === tagActiveIndex }"
+                      role="option"
+                      :aria-selected="index === tagActiveIndex"
+                      :disabled="tagBusy"
+                      @mouseenter="tagActiveIndex = index"
+                      @click="addExistingTag(item)"
+                    >
+                      {{ item.name }}
+                    </button>
+                  </li>
+                </template>
+              </ul>
+            </div>
+          </div>
+          <p v-if="tagError" class="form-error" role="alert">{{ tagError }}</p>
+        </div>
 
         <div v-if="authed" class="rating-control">
           <span>Ваша оценка</span>

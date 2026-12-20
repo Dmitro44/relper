@@ -179,12 +179,15 @@ func (p *Pgx) GetByIDWithRating(ctx context.Context, id uuid.UUID) (*places.Plac
 	return &item, nil
 }
 
-func (p *Pgx) ListByLocation(ctx context.Context, locationID uuid.UUID, category string) ([]places.PlaceWithRating, error) {
+func (p *Pgx) ListByLocation(ctx context.Context, locationID uuid.UUID, category, tag string) ([]places.PlaceWithRating, error) {
 	builder := placeWithRatingSelect().
 		Where(squirrel.Eq{"p.location_id": locationID}).
 		GroupBy("p.id")
 	if category != "" {
 		builder = builder.Where(squirrel.Eq{"p.category": category})
+	}
+	if tag != "" {
+		builder = builder.Where(`exists (select 1 from places_tags pt join tags t on t.id = pt.tag_id where pt.place_id = p.id and t.name = ?)`, tag)
 	}
 
 	query, args, err := builder.ToSql()

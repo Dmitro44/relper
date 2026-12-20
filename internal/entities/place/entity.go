@@ -6,6 +6,7 @@ import (
 
 	"github.com/Dmitro44/relper/internal/entities/coordinates"
 	"github.com/Dmitro44/relper/internal/entities/rating"
+	"github.com/Dmitro44/relper/internal/entities/tag"
 	"github.com/google/uuid"
 )
 
@@ -26,6 +27,7 @@ type Place struct {
 	coordinates.Coordinates `json:"Coordinates"`
 	Description             string
 	CreatedAt               time.Time
+	Tags                    []tag.Tag `db:"-"`
 }
 
 type WithRating struct {

@@ -389,6 +389,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/places/{id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a tag to a place */
+        post: operations["add-place-tag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/places/{id}/tags/{tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a tag from a place */
+        delete: operations["remove-place-tag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/places/{id}/tips": {
         parameters: {
             query?: never;
@@ -413,7 +447,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List tags */
+        get: operations["list-tags"];
         put?: never;
         /** Create a tag */
         post: operations["create-tag"];
@@ -623,6 +658,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddPlaceTagRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AddPlaceTagRequestBody.json
+             */
+            readonly $schema?: string;
+            tag_id: string;
+        };
         AuditItem: {
             action: string;
             actor_id?: string;
@@ -748,7 +792,6 @@ export interface components {
              */
             readonly $schema?: string;
             name: string;
-            slug: string;
         };
         CreateTaskRequestBody: {
             /**
@@ -898,7 +941,21 @@ export interface components {
             location_id: string;
             name: string;
             phone: string;
+            tags: components["schemas"]["PlaceTagItem"][] | null;
             website_url: string;
+        };
+        PlaceTagItem: {
+            id: string;
+            name: string;
+        };
+        PlaceTagsResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/PlaceTagsResponseBody.json
+             */
+            readonly $schema?: string;
+            tags: components["schemas"]["PlaceTagItem"][] | null;
         };
         PlaceWithRatingItem: {
             /**
@@ -918,6 +975,7 @@ export interface components {
             name: string;
             phone: string;
             rating: components["schemas"]["Summary"];
+            tags: components["schemas"]["PlaceTagItem"][] | null;
             website_url: string;
         };
         RatingItem: {
@@ -1026,7 +1084,6 @@ export interface components {
             created_at: string;
             id: string;
             name: string;
-            slug: string;
         };
         TaskItem: {
             /**
@@ -1105,7 +1162,6 @@ export interface components {
              */
             readonly $schema?: string;
             name?: string;
-            slug?: string;
         };
         UpdateTaskRequestBody: {
             /**
@@ -1780,6 +1836,7 @@ export interface operations {
         parameters: {
             query?: {
                 category?: string;
+                tag?: string;
                 sort?: "wilson" | "avg_stars" | "votes_count" | "name";
             };
             header?: never;
@@ -2223,6 +2280,71 @@ export interface operations {
             };
         };
     };
+    "add-place-tag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPlaceTagRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceTagsResponseBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "remove-place-tag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-place-tips": {
         parameters: {
             query?: never;
@@ -2241,6 +2363,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TipItem"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagItem"][] | null;
                 };
             };
             /** @description Error */
